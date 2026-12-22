@@ -5,7 +5,7 @@ import type { Translation } from "./en.ts";
 const words: Translation = {
   "app.brand": "Agentic Pay",
   "app.tagline": "Votre agent demande. Vous approuvez. Votre portefeuille paie.",
-  "app.welcome": "Un bureau Lightning sans garde : les agents demandent un paiement, vous approuvez dans l'app Pricing Studio pour Apple Watch ou payez par QR.",
+  "app.welcome": "Un bureau Lightning sans garde : les agents demandent un paiement. L'app Pricing Studio pour Apple Watch est une application que les gens peuvent utiliser pour approuver commodément les octrois npub et les paiements de portefeuille d'un agent. Vous pouvez aussi payer par QR.",
   "app.loading": "Chargement…",
   "app.signIn": "Connexion",
   "app.crash": "Cette page a rencontré une erreur. Rechargez pour réessayer.",
@@ -160,7 +160,7 @@ const words: Translation = {
   "setup.studio.title": "1. Crédits Pricing Studio sur le web",
   "setup.studio.body": "Ouvrez Pricing Studio sur le web, connectez-vous avec le même npub, et financez cet opérateur pour que les outils payants tournent. Les crédits vivent chez Tollbooth, pas dans un portefeuille sur ce serveur.",
   "setup.watch.title": "2. Pricing Studio sur iPhone et Apple Watch",
-  "setup.watch.body": "Installez Pricing Studio sur votre iPhone. L'app Pricing Studio pour Apple Watch reçoit les demandes comme messages Secure Courier et montre le montant décodé, le bénéficiaire et la note de l'agent.",
+  "setup.watch.body": "Installez Pricing Studio sur votre iPhone. L'app Pricing Studio pour Apple Watch est une application que les gens peuvent utiliser pour approuver commodément les octrois npub et les paiements de portefeuille d'un agent. Elle reçoit les demandes comme messages Secure Courier et montre le montant décodé, le bénéficiaire et la note de l'agent.",
   "setup.nwc.title": "3. NWC dans le trousseau iOS",
   "setup.nwc.body": "Si l'app Pricing Studio pour Apple Watch paie pour vous, rangez l'URI NWC dans le trousseau iOS de ce téléphone. L'URI reste sur l'appareil. Ce site et le MCP ne le reçoivent jamais.",
   "setup.zero": "Zéro garde : cet opérateur stocke les métadonnées des demandes et les reçus. Il ne stocke ni URI NWC, ni graine, ni clé privée.",
@@ -170,6 +170,7 @@ const words: Translation = {
   "setup.pingWait": "Un ping d'essai est en route. Approuvez-le ou refusez-le dans l'app Pricing Studio pour Apple Watch pour finir le contrôle.",
   "setup.studioLink": "Ouvrir Pricing Studio sur le web",
   "setup.watchLink": "L'app Pricing Studio pour Apple Watch",
+
   "policy.title": "Politique",
   "policy.intro": "Les plafonds empêchent un agent emballé d'inonder l'app Pricing Studio pour Apple Watch. Pause est l'interrupteur du service : les nouvelles demandes de dépense sont refusées tant qu'il est actif.",
   "policy.maxSats": "Sats max par demande",

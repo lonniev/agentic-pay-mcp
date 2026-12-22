@@ -12,7 +12,7 @@ vi.mock("../lib/mcp.ts", () => ({
 await registerAgenticPay();
 
 describe("Setup", () => {
-  it("explains zero-custody setup and offers a Pricing Studio ping", () => {
+  it("explains zero-custody setup and offers a Pricing Studio Watch app ping", () => {
     render(
       <TourProvider tours={tours()}>
         <Setup />

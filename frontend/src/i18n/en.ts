@@ -9,7 +9,7 @@
 export const en = {
   "app.brand": "Agentic Pay",
   "app.tagline": "Your agent asks. You approve. Your wallet pays.",
-  "app.welcome": "A zero-custody Lightning desk: agents request payment, you approve in the Pricing Studio Watch app or pay by QR.",
+  "app.welcome": "A zero-custody Lightning desk: agents request payment. The Pricing Studio Watch app is an application that people may use to conveniently approve npub grants and an agent's wallet payments. You may also pay by QR.",
   "app.loading": "Loading…",
   "app.signIn": "Sign in",
   "app.crash": "This page hit an error. Reload to try again.",
@@ -177,7 +177,7 @@ export const en = {
   "setup.studio.title": "1. Credits in Pricing Studio on the web",
   "setup.studio.body": "Open Pricing Studio on the web, sign in with the same npub, and fund this operator so paid tools can run. Credits live with Tollbooth, not in a wallet on this server.",
   "setup.watch.title": "2. Pricing Studio on iPhone & Apple Watch",
-  "setup.watch.body": "Install Pricing Studio on your iPhone. The Pricing Studio Watch app receives payment requests as Secure Courier messages and shows the decoded amount, payee and agent note.",
+  "setup.watch.body": "Install Pricing Studio on your iPhone. The Pricing Studio Watch app is an application that people may use to conveniently approve npub grants and an agent's wallet payments. It receives payment requests as Secure Courier messages and shows the decoded amount, payee and agent note.",
   "setup.nwc.title": "3. iOS Keychain NWC",
   "setup.nwc.body": "If the Pricing Studio Watch app pays for you, store the NWC URI in the iOS Keychain on that phone. The URI stays on the device. This site and the MCP never receive it.",
   "setup.zero": "Zero custody: this operator stores request metadata and receipts. It stores no NWC URI, seed, or private key.",

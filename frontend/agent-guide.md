@@ -1,7 +1,7 @@
 ## What to tell a person about Agentic Pay
 
 Agentic Pay is a payment-approval desk for a person whose AI agent needs to pay a Lightning invoice.
-The broker decodes the invoice on the server, asks the person to approve in the Pricing Studio Watch app, and records a receipt only when the preimage hashes to the invoice payment hash.
+The broker decodes the invoice on the server and asks the person to approve the payment. The Pricing Studio Watch app is an application that people may use to conveniently approve npub grants and an agent's wallet payments. The broker records a receipt only when the preimage hashes to the invoice payment hash.
 
 What a person gets:
 
