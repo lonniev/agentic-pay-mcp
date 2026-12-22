@@ -1,0 +1,734 @@
+"""Persistence for payment requests, receipts, and patron policy.
+
+Three tables, unique ``(patron_npub, payment_hash)``, and no wallet-secret
+columns. Production uses Neon Postgres through the SDK ``NeonVault`` HTTP
+client. Local development and tests use SQLite or the in-memory store.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+import threading
+import time
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from agentic_pay_mcp.errors import PaymentError
+from agentic_pay_mcp.policy import PatronPolicy, default_policy
+
+REQUESTS = "agentic_pay_requests"
+RECEIPTS = "agentic_pay_receipts"
+POLICIES = "agentic_pay_policies"
+
+REQUEST_COLUMNS = (
+    "request_id, patron_npub, payment_hash, bolt11, amount_sats, description, "
+    "payee_pubkey, expires_at, origin_mcp, agent_note, status, dry_run, "
+    "created_at, updated_at, error"
+)
+RECEIPT_COLUMNS = (
+    "receipt_id, request_id, patron_npub, payment_hash, amount_sats, preimage, "
+    "paid_at, description, origin_mcp, bolt11"
+)
+
+
+@dataclass(slots=True)
+class PaymentRequest:
+    request_id: str
+    patron_npub: str
+    payment_hash: str
+    bolt11: str
+    amount_sats: int
+    description: str
+    payee_pubkey: str
+    expires_at: int
+    origin_mcp: str
+    agent_note: str
+    status: str
+    dry_run: bool
+    created_at: int
+    updated_at: int
+    error: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "request_id": self.request_id,
+            "patron_npub": self.patron_npub,
+            "payment_hash": self.payment_hash,
+            "bolt11": self.bolt11,
+            "amount_sats": self.amount_sats,
+            "description": self.description,
+            "payee_pubkey": self.payee_pubkey,
+            "expires_at": self.expires_at,
+            "origin_mcp": self.origin_mcp,
+            "agent_note": self.agent_note,
+            "status": self.status,
+            "dry_run": self.dry_run,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "error": self.error,
+        }
+
+
+@dataclass(slots=True)
+class PaymentReceipt:
+    receipt_id: str
+    request_id: str
+    patron_npub: str
+    payment_hash: str
+    amount_sats: int
+    preimage: str
+    paid_at: int
+    description: str
+    origin_mcp: str
+    bolt11: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "receipt_id": self.receipt_id,
+            "request_id": self.request_id,
+            "patron_npub": self.patron_npub,
+            "payment_hash": self.payment_hash,
+            "amount_sats": self.amount_sats,
+            "preimage": self.preimage,
+            "paid_at": self.paid_at,
+            "description": self.description,
+            "origin_mcp": self.origin_mcp,
+            "bolt11": self.bolt11,
+            "status": "paid",
+        }
+
+
+class PaymentStore(Protocol):
+    async def ensure_schema(self) -> None: ...
+    async def get_request(self, patron_npub: str, request_id: str) -> PaymentRequest | None: ...
+    async def get_request_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentRequest | None: ...
+    async def insert_request(self, row: PaymentRequest) -> PaymentRequest: ...
+    async def update_request(self, row: PaymentRequest) -> None: ...
+    async def count_requests_since(self, patron_npub: str, since: int) -> int: ...
+    async def list_pending(self, patron_npub: str, *, now: int) -> list[PaymentRequest]: ...
+    async def list_history(
+        self, patron_npub: str, *, limit: int, offset: int, status: str | None
+    ) -> tuple[int, list[dict[str, Any]]]: ...
+    async def get_receipt_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentReceipt | None: ...
+    async def insert_receipt(self, row: PaymentReceipt) -> PaymentReceipt: ...
+    async def get_policy(self, patron_npub: str) -> PatronPolicy | None: ...
+    async def upsert_policy(self, policy: PatronPolicy) -> PatronPolicy: ...
+    async def expire_due(self, patron_npub: str, *, now: int) -> None: ...
+
+
+_DDL = [
+    f"""CREATE TABLE IF NOT EXISTS {REQUESTS} (
+        request_id TEXT PRIMARY KEY,
+        patron_npub TEXT NOT NULL,
+        payment_hash TEXT NOT NULL,
+        bolt11 TEXT NOT NULL,
+        amount_sats INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        payee_pubkey TEXT NOT NULL DEFAULT '',
+        expires_at INTEGER NOT NULL,
+        origin_mcp TEXT NOT NULL DEFAULT '',
+        agent_note TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL,
+        dry_run INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        error TEXT NOT NULL DEFAULT '',
+        UNIQUE (patron_npub, payment_hash)
+    )""",
+    f"""CREATE TABLE IF NOT EXISTS {RECEIPTS} (
+        receipt_id TEXT PRIMARY KEY,
+        request_id TEXT NOT NULL,
+        patron_npub TEXT NOT NULL,
+        payment_hash TEXT NOT NULL,
+        amount_sats INTEGER NOT NULL,
+        preimage TEXT NOT NULL,
+        paid_at INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        origin_mcp TEXT NOT NULL DEFAULT '',
+        bolt11 TEXT NOT NULL DEFAULT '',
+        UNIQUE (patron_npub, payment_hash)
+    )""",
+    f"""CREATE TABLE IF NOT EXISTS {POLICIES} (
+        patron_npub TEXT PRIMARY KEY,
+        max_sats_per_request INTEGER NOT NULL,
+        max_requests_per_hour INTEGER NOT NULL,
+        paused INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+    )""",
+]
+
+
+def _row_to_request(row: dict[str, Any]) -> PaymentRequest:
+    return PaymentRequest(
+        request_id=str(row["request_id"]),
+        patron_npub=str(row["patron_npub"]),
+        payment_hash=str(row["payment_hash"]),
+        bolt11=str(row["bolt11"]),
+        amount_sats=int(row["amount_sats"]),
+        description=str(row.get("description") or ""),
+        payee_pubkey=str(row.get("payee_pubkey") or ""),
+        expires_at=int(row["expires_at"]),
+        origin_mcp=str(row.get("origin_mcp") or ""),
+        agent_note=str(row.get("agent_note") or ""),
+        status=str(row["status"]),
+        dry_run=bool(int(row.get("dry_run") or 0)),
+        created_at=int(row["created_at"]),
+        updated_at=int(row["updated_at"]),
+        error=str(row.get("error") or ""),
+    )
+
+
+def _row_to_receipt(row: dict[str, Any]) -> PaymentReceipt:
+    return PaymentReceipt(
+        receipt_id=str(row["receipt_id"]),
+        request_id=str(row["request_id"]),
+        patron_npub=str(row["patron_npub"]),
+        payment_hash=str(row["payment_hash"]),
+        amount_sats=int(row["amount_sats"]),
+        preimage=str(row["preimage"]),
+        paid_at=int(row["paid_at"]),
+        description=str(row.get("description") or ""),
+        origin_mcp=str(row.get("origin_mcp") or ""),
+        bolt11=str(row.get("bolt11") or ""),
+    )
+
+
+def _row_to_policy(row: dict[str, Any]) -> PatronPolicy:
+    return PatronPolicy(
+        patron_npub=str(row["patron_npub"]),
+        max_sats_per_request=int(row["max_sats_per_request"]),
+        max_requests_per_hour=int(row["max_requests_per_hour"]),
+        paused=bool(int(row.get("paused") or 0)),
+        updated_at=int(row["updated_at"]),
+    )
+
+
+class MemoryStore:
+    """In-process store for tests. Unique hashes are enforced in insert."""
+
+    def __init__(self) -> None:
+        self.requests: dict[str, PaymentRequest] = {}
+        self.receipts: dict[str, PaymentReceipt] = {}
+        self.policies: dict[str, PatronPolicy] = {}
+        self._hash_index: dict[tuple[str, str], str] = {}
+
+    async def ensure_schema(self) -> None:
+        return None
+
+    async def get_request(self, patron_npub: str, request_id: str) -> PaymentRequest | None:
+        row = self.requests.get(request_id)
+        if row is None or row.patron_npub != patron_npub:
+            return None
+        return row
+
+    async def get_request_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentRequest | None:
+        request_id = self._hash_index.get((patron_npub, payment_hash))
+        if not request_id:
+            return None
+        return self.requests.get(request_id)
+
+    async def insert_request(self, row: PaymentRequest) -> PaymentRequest:
+        key = (row.patron_npub, row.payment_hash)
+        existing_id = self._hash_index.get(key)
+        if existing_id:
+            existing = self.requests[existing_id]
+            return existing
+        self.requests[row.request_id] = row
+        if row.payment_hash:
+            self._hash_index[key] = row.request_id
+        return row
+
+    async def update_request(self, row: PaymentRequest) -> None:
+        self.requests[row.request_id] = row
+
+    async def count_requests_since(self, patron_npub: str, since: int) -> int:
+        return sum(
+            1
+            for row in self.requests.values()
+            if row.patron_npub == patron_npub and not row.dry_run and row.created_at >= since
+        )
+
+    async def expire_due(self, patron_npub: str, *, now: int) -> None:
+        for row in self.requests.values():
+            if row.patron_npub == patron_npub and row.status == "pending" and row.expires_at <= now:
+                row.status = "expired"
+                row.updated_at = now
+
+    async def list_pending(self, patron_npub: str, *, now: int) -> list[PaymentRequest]:
+        await self.expire_due(patron_npub, now=now)
+        rows = [
+            row
+            for row in self.requests.values()
+            if row.patron_npub == patron_npub and row.status == "pending" and not row.dry_run
+        ]
+        rows.sort(key=lambda r: r.created_at, reverse=True)
+        return rows
+
+    async def list_history(
+        self, patron_npub: str, *, limit: int, offset: int, status: str | None
+    ) -> tuple[int, list[dict[str, Any]]]:
+        await self.expire_due(patron_npub, now=int(time.time()))
+        rows = [row for row in self.requests.values() if row.patron_npub == patron_npub and not row.dry_run]
+        if status:
+            rows = [row for row in rows if row.status == status]
+        rows.sort(key=lambda r: r.created_at, reverse=True)
+        total = len(rows)
+        page = rows[offset : offset + limit]
+        out: list[dict[str, Any]] = []
+        for row in page:
+            item = row.to_dict()
+            receipt = await self.get_receipt_by_hash(patron_npub, row.payment_hash)
+            if receipt is not None:
+                item["preimage"] = receipt.preimage
+                item["paid_at"] = receipt.paid_at
+                item["receipt_id"] = receipt.receipt_id
+            out.append(item)
+        return total, out
+
+    async def get_receipt_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentReceipt | None:
+        for row in self.receipts.values():
+            if row.patron_npub == patron_npub and row.payment_hash == payment_hash:
+                return row
+        return None
+
+    async def insert_receipt(self, row: PaymentReceipt) -> PaymentReceipt:
+        existing = await self.get_receipt_by_hash(row.patron_npub, row.payment_hash)
+        if existing is not None:
+            return existing
+        self.receipts[row.receipt_id] = row
+        return row
+
+    async def get_policy(self, patron_npub: str) -> PatronPolicy | None:
+        return self.policies.get(patron_npub)
+
+    async def upsert_policy(self, policy: PatronPolicy) -> PatronPolicy:
+        self.policies[policy.patron_npub] = policy
+        return policy
+
+
+class SqliteStore:
+    """SQLite backend for local development and tests."""
+
+    def __init__(self, path: str = ":memory:") -> None:
+        self._path = path
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._schema_done = False
+
+    async def ensure_schema(self) -> None:
+        if self._schema_done:
+            return
+        with self._lock:
+            for stmt in _DDL:
+                self._conn.execute(stmt)
+            self._conn.commit()
+        self._schema_done = True
+
+    def _execute(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+        with self._lock:
+            cur = self._conn.execute(sql, params)
+            rows = [dict(r) for r in cur.fetchall()]
+            self._conn.commit()
+            return rows
+
+    async def get_request(self, patron_npub: str, request_id: str) -> PaymentRequest | None:
+        await self.ensure_schema()
+        rows = self._execute(
+            f"SELECT {REQUEST_COLUMNS} FROM {REQUESTS} WHERE patron_npub = ? AND request_id = ?",
+            (patron_npub, request_id),
+        )
+        return _row_to_request(rows[0]) if rows else None
+
+    async def get_request_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentRequest | None:
+        await self.ensure_schema()
+        rows = self._execute(
+            f"SELECT {REQUEST_COLUMNS} FROM {REQUESTS} WHERE patron_npub = ? AND payment_hash = ?",
+            (patron_npub, payment_hash),
+        )
+        return _row_to_request(rows[0]) if rows else None
+
+    async def insert_request(self, row: PaymentRequest) -> PaymentRequest:
+        await self.ensure_schema()
+        try:
+            self._execute(
+                f"""INSERT INTO {REQUESTS} (
+                    request_id, patron_npub, payment_hash, bolt11, amount_sats, description,
+                    payee_pubkey, expires_at, origin_mcp, agent_note, status, dry_run,
+                    created_at, updated_at, error
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    row.request_id, row.patron_npub, row.payment_hash, row.bolt11, row.amount_sats,
+                    row.description, row.payee_pubkey, row.expires_at, row.origin_mcp, row.agent_note,
+                    row.status, int(row.dry_run), row.created_at, row.updated_at, row.error,
+                ),
+            )
+        except sqlite3.IntegrityError:
+            existing = await self.get_request_by_hash(row.patron_npub, row.payment_hash)
+            if existing is not None:
+                return existing
+            raise
+        return row
+
+    async def update_request(self, row: PaymentRequest) -> None:
+        await self.ensure_schema()
+        self._execute(
+            f"""UPDATE {REQUESTS} SET status = ?, updated_at = ?, error = ?
+                WHERE request_id = ? AND patron_npub = ?""",
+            (row.status, row.updated_at, row.error, row.request_id, row.patron_npub),
+        )
+
+    async def count_requests_since(self, patron_npub: str, since: int) -> int:
+        await self.ensure_schema()
+        rows = self._execute(
+            f"""SELECT COUNT(*) AS n FROM {REQUESTS}
+                WHERE patron_npub = ? AND dry_run = 0 AND created_at >= ?""",
+            (patron_npub, since),
+        )
+        return int(rows[0]["n"]) if rows else 0
+
+    async def expire_due(self, patron_npub: str, *, now: int) -> None:
+        await self.ensure_schema()
+        self._execute(
+            f"""UPDATE {REQUESTS} SET status = 'expired', updated_at = ?
+                WHERE patron_npub = ? AND status = 'pending' AND expires_at <= ?""",
+            (now, patron_npub, now),
+        )
+
+    async def list_pending(self, patron_npub: str, *, now: int) -> list[PaymentRequest]:
+        await self.expire_due(patron_npub, now=now)
+        rows = self._execute(
+            f"""SELECT {REQUEST_COLUMNS} FROM {REQUESTS}
+                WHERE patron_npub = ? AND status = 'pending' AND dry_run = 0
+                ORDER BY created_at DESC""",
+            (patron_npub,),
+        )
+        return [_row_to_request(r) for r in rows]
+
+    async def list_history(
+        self, patron_npub: str, *, limit: int, offset: int, status: str | None
+    ) -> tuple[int, list[dict[str, Any]]]:
+        await self.expire_due(patron_npub, now=int(time.time()))
+        params: list[Any] = [patron_npub]
+        where = "patron_npub = ? AND dry_run = 0"
+        if status:
+            where += " AND status = ?"
+            params.append(status)
+        count_rows = self._execute(f"SELECT COUNT(*) AS n FROM {REQUESTS} WHERE {where}", tuple(params))
+        total = int(count_rows[0]["n"]) if count_rows else 0
+        page_params = [*params, limit, offset]
+        rows = self._execute(
+            f"""SELECT {REQUEST_COLUMNS} FROM {REQUESTS} WHERE {where}
+                ORDER BY created_at DESC LIMIT ? OFFSET ?""",
+            tuple(page_params),
+        )
+        out: list[dict[str, Any]] = []
+        for raw in rows:
+            item = _row_to_request(raw).to_dict()
+            receipt = await self.get_receipt_by_hash(patron_npub, item["payment_hash"])
+            if receipt is not None:
+                item["preimage"] = receipt.preimage
+                item["paid_at"] = receipt.paid_at
+                item["receipt_id"] = receipt.receipt_id
+            out.append(item)
+        return total, out
+
+    async def get_receipt_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentReceipt | None:
+        await self.ensure_schema()
+        rows = self._execute(
+            f"SELECT {RECEIPT_COLUMNS} FROM {RECEIPTS} WHERE patron_npub = ? AND payment_hash = ?",
+            (patron_npub, payment_hash),
+        )
+        return _row_to_receipt(rows[0]) if rows else None
+
+    async def insert_receipt(self, row: PaymentReceipt) -> PaymentReceipt:
+        await self.ensure_schema()
+        try:
+            self._execute(
+                f"""INSERT INTO {RECEIPTS} (
+                    receipt_id, request_id, patron_npub, payment_hash, amount_sats, preimage,
+                    paid_at, description, origin_mcp, bolt11
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    row.receipt_id, row.request_id, row.patron_npub, row.payment_hash, row.amount_sats,
+                    row.preimage, row.paid_at, row.description, row.origin_mcp, row.bolt11,
+                ),
+            )
+        except sqlite3.IntegrityError:
+            existing = await self.get_receipt_by_hash(row.patron_npub, row.payment_hash)
+            if existing is not None:
+                return existing
+            raise
+        return row
+
+    async def get_policy(self, patron_npub: str) -> PatronPolicy | None:
+        await self.ensure_schema()
+        rows = self._execute(
+            f"""SELECT patron_npub, max_sats_per_request, max_requests_per_hour, paused, updated_at
+                FROM {POLICIES} WHERE patron_npub = ?""",
+            (patron_npub,),
+        )
+        return _row_to_policy(rows[0]) if rows else None
+
+    async def upsert_policy(self, policy: PatronPolicy) -> PatronPolicy:
+        await self.ensure_schema()
+        self._execute(
+            f"""INSERT INTO {POLICIES} (
+                    patron_npub, max_sats_per_request, max_requests_per_hour, paused, updated_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (patron_npub) DO UPDATE SET
+                    max_sats_per_request = excluded.max_sats_per_request,
+                    max_requests_per_hour = excluded.max_requests_per_hour,
+                    paused = excluded.paused,
+                    updated_at = excluded.updated_at""",
+            (
+                policy.patron_npub, policy.max_sats_per_request, policy.max_requests_per_hour,
+                int(policy.paused), policy.updated_at,
+            ),
+        )
+        return policy
+
+
+class NeonStore:
+    """Neon Postgres backend using the SDK vault's SQL-over-HTTP client."""
+
+    def __init__(self, database_url: str) -> None:
+        from tollbooth.vaults import NeonVault
+
+        self._vault = NeonVault(database_url=database_url)
+        self._schema_done = False
+
+    def _t(self, table: str) -> str:
+        return self._vault._t(table)
+
+    async def _execute(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
+        result = await self._vault._execute(sql, params or [])
+        return list(result.get("rows") or [])
+
+    async def ensure_schema(self) -> None:
+        if self._schema_done:
+            return
+        for stmt in _DDL:
+            qualified = (
+                stmt.replace(REQUESTS, self._t(REQUESTS))
+                .replace(RECEIPTS, self._t(RECEIPTS))
+                .replace(POLICIES, self._t(POLICIES))
+            )
+            await self._execute(qualified)
+        self._schema_done = True
+
+    async def get_request(self, patron_npub: str, request_id: str) -> PaymentRequest | None:
+        await self.ensure_schema()
+        rows = await self._execute(
+            f"SELECT {REQUEST_COLUMNS} FROM {self._t(REQUESTS)} WHERE patron_npub = $1 AND request_id = $2",
+            [patron_npub, request_id],
+        )
+        return _row_to_request(rows[0]) if rows else None
+
+    async def get_request_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentRequest | None:
+        await self.ensure_schema()
+        rows = await self._execute(
+            f"SELECT {REQUEST_COLUMNS} FROM {self._t(REQUESTS)} WHERE patron_npub = $1 AND payment_hash = $2",
+            [patron_npub, payment_hash],
+        )
+        return _row_to_request(rows[0]) if rows else None
+
+    async def insert_request(self, row: PaymentRequest) -> PaymentRequest:
+        await self.ensure_schema()
+        try:
+            await self._execute(
+                f"""INSERT INTO {self._t(REQUESTS)} (
+                    request_id, patron_npub, payment_hash, bolt11, amount_sats, description,
+                    payee_pubkey, expires_at, origin_mcp, agent_note, status, dry_run,
+                    created_at, updated_at, error
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)""",
+                [
+                    row.request_id, row.patron_npub, row.payment_hash, row.bolt11, row.amount_sats,
+                    row.description, row.payee_pubkey, row.expires_at, row.origin_mcp, row.agent_note,
+                    row.status, int(row.dry_run), row.created_at, row.updated_at, row.error,
+                ],
+            )
+        except Exception:
+            existing = await self.get_request_by_hash(row.patron_npub, row.payment_hash)
+            if existing is not None:
+                return existing
+            raise
+        return row
+
+    async def update_request(self, row: PaymentRequest) -> None:
+        await self.ensure_schema()
+        await self._execute(
+            f"""UPDATE {self._t(REQUESTS)} SET status = $1, updated_at = $2, error = $3
+                WHERE request_id = $4 AND patron_npub = $5""",
+            [row.status, row.updated_at, row.error, row.request_id, row.patron_npub],
+        )
+
+    async def count_requests_since(self, patron_npub: str, since: int) -> int:
+        await self.ensure_schema()
+        rows = await self._execute(
+            f"""SELECT COUNT(*) AS n FROM {self._t(REQUESTS)}
+                WHERE patron_npub = $1 AND dry_run = 0 AND created_at >= $2""",
+            [patron_npub, since],
+        )
+        return int(rows[0]["n"]) if rows else 0
+
+    async def expire_due(self, patron_npub: str, *, now: int) -> None:
+        await self.ensure_schema()
+        await self._execute(
+            f"""UPDATE {self._t(REQUESTS)} SET status = 'expired', updated_at = $1
+                WHERE patron_npub = $2 AND status = 'pending' AND expires_at <= $3""",
+            [now, patron_npub, now],
+        )
+
+    async def list_pending(self, patron_npub: str, *, now: int) -> list[PaymentRequest]:
+        await self.expire_due(patron_npub, now=now)
+        rows = await self._execute(
+            f"""SELECT {REQUEST_COLUMNS} FROM {self._t(REQUESTS)}
+                WHERE patron_npub = $1 AND status = 'pending' AND dry_run = 0
+                ORDER BY created_at DESC""",
+            [patron_npub],
+        )
+        return [_row_to_request(r) for r in rows]
+
+    async def list_history(
+        self, patron_npub: str, *, limit: int, offset: int, status: str | None
+    ) -> tuple[int, list[dict[str, Any]]]:
+        await self.expire_due(patron_npub, now=int(time.time()))
+        table = self._t(REQUESTS)
+        if status:
+            count_rows = await self._execute(
+                f"SELECT COUNT(*) AS n FROM {table} WHERE patron_npub = $1 AND dry_run = 0 AND status = $2",
+                [patron_npub, status],
+            )
+            rows = await self._execute(
+                f"""SELECT {REQUEST_COLUMNS} FROM {table}
+                    WHERE patron_npub = $1 AND dry_run = 0 AND status = $2
+                    ORDER BY created_at DESC LIMIT $3 OFFSET $4""",
+                [patron_npub, status, limit, offset],
+            )
+        else:
+            count_rows = await self._execute(
+                f"SELECT COUNT(*) AS n FROM {table} WHERE patron_npub = $1 AND dry_run = 0",
+                [patron_npub],
+            )
+            rows = await self._execute(
+                f"""SELECT {REQUEST_COLUMNS} FROM {table}
+                    WHERE patron_npub = $1 AND dry_run = 0
+                    ORDER BY created_at DESC LIMIT $2 OFFSET $3""",
+                [patron_npub, limit, offset],
+            )
+        total = int(count_rows[0]["n"]) if count_rows else 0
+        out: list[dict[str, Any]] = []
+        for raw in rows:
+            item = _row_to_request(raw).to_dict()
+            receipt = await self.get_receipt_by_hash(patron_npub, item["payment_hash"])
+            if receipt is not None:
+                item["preimage"] = receipt.preimage
+                item["paid_at"] = receipt.paid_at
+                item["receipt_id"] = receipt.receipt_id
+            out.append(item)
+        return total, out
+
+    async def get_receipt_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentReceipt | None:
+        await self.ensure_schema()
+        rows = await self._execute(
+            f"SELECT {RECEIPT_COLUMNS} FROM {self._t(RECEIPTS)} WHERE patron_npub = $1 AND payment_hash = $2",
+            [patron_npub, payment_hash],
+        )
+        return _row_to_receipt(rows[0]) if rows else None
+
+    async def insert_receipt(self, row: PaymentReceipt) -> PaymentReceipt:
+        await self.ensure_schema()
+        try:
+            await self._execute(
+                f"""INSERT INTO {self._t(RECEIPTS)} (
+                    receipt_id, request_id, patron_npub, payment_hash, amount_sats, preimage,
+                    paid_at, description, origin_mcp, bolt11
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)""",
+                [
+                    row.receipt_id, row.request_id, row.patron_npub, row.payment_hash, row.amount_sats,
+                    row.preimage, row.paid_at, row.description, row.origin_mcp, row.bolt11,
+                ],
+            )
+        except Exception:
+            existing = await self.get_receipt_by_hash(row.patron_npub, row.payment_hash)
+            if existing is not None:
+                return existing
+            raise
+        return row
+
+    async def get_policy(self, patron_npub: str) -> PatronPolicy | None:
+        await self.ensure_schema()
+        rows = await self._execute(
+            f"""SELECT patron_npub, max_sats_per_request, max_requests_per_hour, paused, updated_at
+                FROM {self._t(POLICIES)} WHERE patron_npub = $1""",
+            [patron_npub],
+        )
+        return _row_to_policy(rows[0]) if rows else None
+
+    async def upsert_policy(self, policy: PatronPolicy) -> PatronPolicy:
+        await self.ensure_schema()
+        await self._execute(
+            f"""INSERT INTO {self._t(POLICIES)} (
+                    patron_npub, max_sats_per_request, max_requests_per_hour, paused, updated_at
+                ) VALUES ($1, $2, $3, $4, $5)
+                ON CONFLICT (patron_npub) DO UPDATE SET
+                    max_sats_per_request = excluded.max_sats_per_request,
+                    max_requests_per_hour = excluded.max_requests_per_hour,
+                    paused = excluded.paused,
+                    updated_at = excluded.updated_at""",
+            [
+                policy.patron_npub, policy.max_sats_per_request, policy.max_requests_per_hour,
+                int(policy.paused), policy.updated_at,
+            ],
+        )
+        return policy
+
+
+_store: PaymentStore | None = None
+
+
+def reset_store() -> None:
+    """Drop the cached store. Tests use this between cases."""
+    global _store
+    _store = None
+
+
+def configure_store(store: PaymentStore) -> None:
+    global _store
+    _store = store
+
+
+async def get_store() -> PaymentStore:
+    """Return the process store: Neon when a URL is set, otherwise SQLite."""
+    global _store
+    if _store is not None:
+        await _store.ensure_schema()
+        return _store
+
+    url = os.environ.get("DATABASE_URL") or os.environ.get("NEON_DATABASE_URL") or ""
+    if url:
+        _store = NeonStore(url)
+    else:
+        path = os.environ.get("AGENTIC_PAY_SQLITE") or "agentic-pay.sqlite3"
+        if path == "memory":
+            path = ":memory:"
+        _store = SqliteStore(path)
+    await _store.ensure_schema()
+    return _store
+
+
+async def load_policy(store: PaymentStore, patron_npub: str, *, now: int) -> PatronPolicy:
+    existing = await store.get_policy(patron_npub)
+    if existing is not None:
+        return existing
+    policy = default_policy(patron_npub, now=now)
+    await store.upsert_policy(policy)
+    return policy
+
+
+def require_npub(npub: str) -> str:
+    if not isinstance(npub, str) or not npub.startswith("npub1"):
+        raise PaymentError("npub is required")
+    return npub
