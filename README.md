@@ -2,7 +2,7 @@
 
 Stateless, zero-custody Lightning payment-approval broker. An agent presents a
 BOLT11 invoice; this operator decodes it on the server, asks the patron to
-approve through Secure Courier (Pricing Studio on iPad and the Pricing Studio Watch app), and records a receipt only
+approve through Secure Courier (the Pricing Studio Watch app), and records a receipt only
 when `sha256(preimage)` equals the invoice payment hash.
 
 The broker never stores NWC URIs, wallet secrets, or private keys. Paying
@@ -31,7 +31,7 @@ hints; live prices live in Neon.
 | `agentic_pay_submit_manual_preimage` | write | Settle a pending request after QR payment |
 | `agentic_pay_cancel_request` | write | Cancel a pending request |
 | `agentic_pay_set_policy` | write | Caps and the service pause switch |
-| `agentic_pay_check_payment_status` | free | Collect the signed reply from Pricing Studio on iPad or the Pricing Studio Watch app |
+| `agentic_pay_check_payment_status` | free | Collect the signed reply from the Pricing Studio Watch app |
 | `agentic_pay_list_receipts` | free | Paginated history (`total` + `rows`) |
 | `agentic_pay_list_pending_requests` | free | Open invoices for QR / `payLink` |
 | `agentic_pay_get_policy` | free | Read caps and pause |
@@ -52,7 +52,7 @@ watch a request without paying twice for the answer.
 3. The broker decodes the invoice with `tollbooth.bolt11.decode`, enforces
    `paused` / `max_sats_per_request` / `max_requests_per_hour`, and refuses a
    second Courier send for the same `(patron_npub, payment_hash)`.
-4. Pricing Studio on iPad and the Pricing Studio Watch app receive a kind-1059 gift wrap tagged `["t", "dpyc-approval"]` whose
+4. The Pricing Studio Watch app receives a kind-1059 gift wrap tagged `["t", "dpyc-approval"]` whose
    payload `kind` is `payment_approval`.
 5. `agentic_pay_check_payment_status` collects the signed reply. An
    `approved` decision is recorded only when the preimage hashes to the
@@ -136,7 +136,7 @@ uses `frontend/functions/mcp.js`.
 | `agentic_pay_cancel_request` | write | Cancel a pending request |
 | `agentic_pay_get_policy` | free | Read caps and pause |
 | `agentic_pay_set_policy` | write | Set caps and the service pause switch |
-| `agentic_pay_test_watch_ping` | free | Non-spending reachability ping for Pricing Studio on iPad and the Pricing Studio Watch app |
+| `agentic_pay_test_watch_ping` | free | Non-spending reachability ping for the Pricing Studio Watch app |
 | `agentic_pay_check_balance` | free | Check credit balance |
 | `agentic_pay_purchase_credits` | free | Buy credits via Lightning |
 | `agentic_pay_check_payment` | free | Check invoice status |

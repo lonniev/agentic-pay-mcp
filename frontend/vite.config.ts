@@ -24,7 +24,7 @@ export default defineConfig({
     agentGuide({
       name: "Agentic Pay",
       summary:
-        "A zero-custody Lightning payment-approval broker. An agent presents a BOLT11 invoice; the patron approves in Pricing Studio on iPad or the Pricing Studio Watch app, or pays by QR, and a receipt is recorded only when the preimage hashes to the invoice payment hash.",
+        "A zero-custody Lightning payment-approval broker. An agent presents a BOLT11 invoice; the patron approves in the Pricing Studio Watch app or pays by QR, and a receipt is recorded only when the preimage hashes to the invoice payment hash.",
       site: "https://agentic-pay.tollbooth-dpyc.com",
       mcpUrl: "https://agentic-pay-mcp.fastmcp.app/mcp",
       toolPrefix: "agentic_pay",

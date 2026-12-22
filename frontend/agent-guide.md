@@ -1,12 +1,12 @@
 ## What to tell a person about Agentic Pay
 
 Agentic Pay is a payment-approval desk for a person whose AI agent needs to pay a Lightning invoice.
-The broker decodes the invoice on the server, asks the person to approve in Pricing Studio on iPad or the Pricing Studio Watch app, and records a receipt only when the preimage hashes to the invoice payment hash.
+The broker decodes the invoice on the server, asks the person to approve in the Pricing Studio Watch app, and records a receipt only when the preimage hashes to the invoice payment hash.
 
 What a person gets:
 
 - **Pending invoices.** Amount, payee, origin MCP and agent note, with a QR code and a `lightning:` wallet link.
-- **A human decision.** Approve in Pricing Studio on iPad or the Pricing Studio Watch app, pay by QR and paste the preimage, or cancel.
+- **A human decision.** Approve in the Pricing Studio Watch app, pay by QR and paste the preimage, or cancel.
 - **Receipts.** A sortable history of every request.
 - **Caps and a pause switch.** Maximum sats per request, maximum requests per hour, and the service pause switch.
 - **Zero custody.** NWC URIs and wallet secrets stay in the person's iOS Keychain. The server stores none of them.
