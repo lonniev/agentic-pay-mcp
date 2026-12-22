@@ -76,7 +76,14 @@ async def test_sqlite_unique_patron_payment_hash():
 async def test_sqlite_schema_has_no_wallet_secret_columns():
     store = SqliteStore(":memory:")
     await store.ensure_schema()
-    for table in ("agentic_pay_requests", "agentic_pay_receipts", "agentic_pay_policies"):
+    for table in (
+        "agentic_pay_requests",
+        "agentic_pay_receipts",
+        "agentic_pay_policies",
+        "agentic_pay_nwc_entries",
+        "agentic_pay_nwc_removed",
+        "agentic_pay_pairings",
+    ):
         rows = store._execute(f"PRAGMA table_info({table})")
         names = {row["name"] for row in rows}
         forbidden = {"nwc", "nwc_uri", "wallet_secret", "nsec", "private_key", "macaroon"}
@@ -143,6 +150,7 @@ async def test_get_store_uses_the_runtime_vault_when_no_database_url(monkeypatch
     store = await get_store(Runtime())
     assert isinstance(store, NeonStore)
     assert any("op_agentic.agentic_pay_requests" in sql for sql in vault.statements)
+    assert any("op_agentic.agentic_pay_nwc_entries" in sql for sql in vault.statements)
     reset_store()
 
 

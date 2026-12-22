@@ -8,7 +8,8 @@ What a person gets:
 - **Pending invoices.** Amount, payee, origin MCP and agent note, with a QR code and a `lightning:` wallet link.
 - **A human decision.** Approve in the Pricing Studio Watch app, pay by QR and paste the preimage, or cancel.
 - **Receipts.** A sortable history of every request.
-- **Caps and a pause switch.** Maximum sats per request, maximum requests per hour, and the service pause switch.
+- **Caps and a pause switch.** Maximum sats per request, maximum requests per hour, and the service pause switch. Each pairing of a Tollbooth DPYC MCP and an NWC entry can set its own caps.
+- **NWC Connections.** Names and IDs of NWC entries. Connection strings stay in Pricing Studio on iPhone or iPad.
 - **Zero custody.** NWC URIs and wallet secrets stay in the person's iOS Keychain. The server stores none of them.
 
 A good one-line pitch: *"Your agent asks. You approve. Your wallet pays."*
@@ -21,4 +22,4 @@ Poll `agentic_pay_check_payment_status` until the request is paid, denied, expir
 
 ## Pages
 
-`/` `/welcome` `/signin` `/guide` `/terminology` `/sources` `/prices` `/pending` `/receipts` `/setup` `/policy` `/wallet` `/profile`
+`/` `/welcome` `/signin` `/guide` `/terminology` `/sources` `/prices` `/pending` `/receipts` `/setup` `/nwc` `/pairings` `/policy` `/wallet` `/profile`

@@ -1,0 +1,194 @@
+"""Associations of one Tollbooth DPYC MCP with one saved NWC entry."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from typing import Any
+
+from agentic_pay_mcp.errors import PaymentError
+from agentic_pay_mcp.nwc import require_entry_id
+from agentic_pay_mcp.policy import PatronPolicy, validate_policy_values
+from agentic_pay_mcp.protocol import clip_origin
+from agentic_pay_mcp.store import Pairing, PaymentStore, load_policy, require_npub
+
+MAX_PAGE = 100
+
+
+def _now(now: int | None) -> int:
+    return int(time.time() if now is None else now)
+
+
+def require_origin_mcp(origin_mcp: str) -> str:
+    origin = clip_origin(origin_mcp)
+    if not origin:
+        raise PaymentError("origin_mcp is required")
+    return origin
+
+
+def pairing_as_policy(pairing: Pairing) -> PatronPolicy:
+    return PatronPolicy(
+        patron_npub=pairing.patron_npub,
+        max_sats_per_request=pairing.max_sats_per_request,
+        max_requests_per_hour=pairing.max_requests_per_hour,
+        paused=pairing.paused,
+        updated_at=pairing.updated_at,
+    )
+
+
+async def resolve_request_policy(
+    store: PaymentStore,
+    patron_npub: str,
+    origin_mcp: str,
+    *,
+    now: int,
+) -> tuple[PatronPolicy, str | None]:
+    """Return the policy for a payment request and the origin used for the hourly count.
+
+    A matching pairing uses that pairing's caps, pause, and hourly count.
+    A request with no matching pairing keeps the patron-level policy and the
+    patron-wide hourly count, which is the behavior existing patrons already have.
+    """
+    origin = clip_origin(origin_mcp)
+    if origin:
+        pairing = await store.get_pairing_by_origin(patron_npub, origin)
+        if pairing is not None:
+            return pairing_as_policy(pairing), origin
+    return await load_policy(store, patron_npub, now=now), None
+
+
+async def _decorate(store: PaymentStore, pairing: Pairing) -> dict[str, Any]:
+    entry = await store.get_nwc_entry(pairing.patron_npub, pairing.nwc_entry_id)
+    item = pairing.to_dict()
+    item["nwc_name"] = entry.name if entry is not None else ""
+    item["nwc_available"] = entry is not None
+    return item
+
+
+async def list_pairings(
+    store: PaymentStore,
+    *,
+    npub: str,
+    limit: int = 20,
+    offset: int = 0,
+) -> dict[str, Any]:
+    patron = require_npub(npub)
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise PaymentError("limit must be a positive integer")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise PaymentError("offset must be a non-negative integer")
+    limit = min(limit, MAX_PAGE)
+    total, rows = await store.list_pairings(patron, limit=limit, offset=offset)
+    decorated = [await _decorate(store, row) for row in rows]
+    return {
+        "success": True,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "rows": decorated,
+    }
+
+
+async def save_pairing(
+    store: PaymentStore,
+    *,
+    npub: str,
+    origin_mcp: str,
+    nwc_entry_id: str,
+    max_sats_per_request: int | None = None,
+    max_requests_per_hour: int | None = None,
+    paused: bool | None = None,
+    pairing_id: str = "",
+    now: int | None = None,
+) -> dict[str, Any]:
+    patron = require_npub(npub)
+    clock = _now(now)
+    origin = require_origin_mcp(origin_mcp)
+    entry_id = require_entry_id(nwc_entry_id)
+    entry = await store.get_nwc_entry(patron, entry_id)
+    if entry is None:
+        raise PaymentError("NWC entry is not available")
+
+    existing = None
+    if pairing_id:
+        existing = await store.get_pairing(patron, pairing_id.strip())
+        if existing is None:
+            raise PaymentError("unknown pairing_id")
+    else:
+        existing = await store.get_pairing_by_origin(patron, origin)
+
+    if existing is None:
+        fallback = await load_policy(store, patron, now=clock)
+        sats = fallback.max_sats_per_request if max_sats_per_request is None else max_sats_per_request
+        hourly = fallback.max_requests_per_hour if max_requests_per_hour is None else max_requests_per_hour
+        pause = fallback.paused if paused is None else paused
+        created = clock
+        new_id = str(uuid.uuid4())
+    else:
+        sats = existing.max_sats_per_request if max_sats_per_request is None else max_sats_per_request
+        hourly = existing.max_requests_per_hour if max_requests_per_hour is None else max_requests_per_hour
+        pause = existing.paused if paused is None else paused
+        created = existing.created_at
+        new_id = existing.pairing_id
+        other = await store.get_pairing_by_origin(patron, origin)
+        if other is not None and other.pairing_id != existing.pairing_id:
+            raise PaymentError("this origin MCP already has a pairing")
+
+    sats, hourly, pause = validate_policy_values(sats, hourly, pause)
+    stored = await store.upsert_pairing(
+        Pairing(
+            pairing_id=new_id,
+            patron_npub=patron,
+            origin_mcp=origin,
+            nwc_entry_id=entry_id,
+            max_sats_per_request=sats,
+            max_requests_per_hour=hourly,
+            paused=pause,
+            created_at=created,
+            updated_at=clock,
+        )
+    )
+    return {"success": True, **(await _decorate(store, stored))}
+
+
+async def remove_pairing(
+    store: PaymentStore,
+    *,
+    npub: str,
+    pairing_id: str,
+) -> dict[str, Any]:
+    patron = require_npub(npub)
+    if not pairing_id or not isinstance(pairing_id, str):
+        raise PaymentError("pairing_id is required")
+    existing = await store.get_pairing(patron, pairing_id.strip())
+    if existing is None:
+        raise PaymentError("unknown pairing_id")
+    await store.delete_pairing(patron, existing.pairing_id)
+    return {"success": True, "pairing_id": existing.pairing_id, "removed": True}
+
+
+async def set_pairing_policy(
+    store: PaymentStore,
+    *,
+    npub: str,
+    pairing_id: str,
+    max_sats_per_request: int,
+    max_requests_per_hour: int,
+    paused: bool,
+    now: int | None = None,
+) -> dict[str, Any]:
+    patron = require_npub(npub)
+    existing = await store.get_pairing(patron, pairing_id.strip() if pairing_id else "")
+    if existing is None:
+        raise PaymentError("unknown pairing_id")
+    return await save_pairing(
+        store,
+        npub=patron,
+        origin_mcp=existing.origin_mcp,
+        nwc_entry_id=existing.nwc_entry_id,
+        max_sats_per_request=max_sats_per_request,
+        max_requests_per_hour=max_requests_per_hour,
+        paused=paused,
+        pairing_id=existing.pairing_id,
+        now=now,
+    )
