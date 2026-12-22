@@ -29,11 +29,25 @@ describe("public pages", () => {
     expect(screen.queryByText(/Sign in to Agentic Pay/i)).not.toBeInTheDocument();
   });
 
-  it("explains approval in the Pricing Studio Watch app", () => {
+  it("starts with the person's hand work and keeps the eight steps in order", () => {
     show(<Guide />);
     expect(screen.getByRole("heading", { name: "Guide" })).toBeInTheDocument();
-    expect(screen.getByText(/Pricing Studio Watch app shows the decoded request/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Pricing Studio on iPad/i)).not.toBeInTheDocument();
+    const titles = [
+      "Get a separate Lightning wallet for your agent",
+      "Get a Nostr npub for yourself",
+      "Choose one or more Tollbooth DPYC MCPs",
+      "Test that your agent can request an L402 top-up invoice",
+      "Fund the agent's wallet and pay the invoice by hand",
+      "Confirm that your tranche balance increased",
+      "Configure your Tollbooth patron with NWC",
+      "Configure Agentic Pay for your agent's payment of invoices",
+    ];
+    const headings = screen.getAllByRole("heading", { level: 3 }).map((node) => node.textContent);
+    expect(headings).toEqual(titles);
+    expect(screen.getByText("Prepare and test paying for tranches by hand")).toBeInTheDocument();
+    expect(screen.getByText("Set up payment by your agent")).toBeInTheDocument();
+    expect(screen.getByText(/Pricing Studio on iPhone or iPad/)).toBeInTheDocument();
+    expect(screen.queryByText(/Pricing Studio on iPad approves/i)).not.toBeInTheDocument();
   });
 
   it("lists terminology and sources as their own pages", () => {

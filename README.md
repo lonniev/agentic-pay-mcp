@@ -37,6 +37,14 @@ hints; live prices live in Neon.
 | `agentic_pay_list_receipts` | free | Paginated history (`total` + `rows`) |
 | `agentic_pay_list_pending_requests` | free | Open invoices for QR / `payLink` |
 | `agentic_pay_get_policy` | free | Read caps and pause |
+| `agentic_pay_list_nwc_entries` | free | Paginated NWC entry IDs and names |
+| `agentic_pay_sync_nwc_entries` | free | Replace the patron's NWC ID and name set |
+| `agentic_pay_rename_nwc_entry` | free | Rename one NWC entry |
+| `agentic_pay_remove_nwc_entry` | free | Remove one NWC entry and remember the ID |
+| `agentic_pay_list_pairings` | free | Paginated MCP and NWC pairings |
+| `agentic_pay_save_pairing` | write | Create or update a pairing |
+| `agentic_pay_remove_pairing` | write | Remove a pairing |
+| `agentic_pay_set_pairing_policy` | write | Caps and pause for one pairing |
 | `agentic_pay_test_watch_ping` | free | Non-spending `dry_run` Courier ping |
 | `agentic_pay_check_balance` | free | Credit balance |
 | `agentic_pay_purchase_credits` | free | Buy credits via Lightning |
@@ -63,7 +71,10 @@ watch a request without paying twice for the answer.
    performs the same hash check.
 
 Default policy: `max_sats_per_request=100000`, `max_requests_per_hour=30`,
-`paused=false`.
+`paused=false`. A payment request whose `origin_mcp` matches a pairing uses
+that pairing's caps, hourly count, and pause. A request with no matching
+pairing keeps the patron-level policy, which is the behavior existing patrons
+already have.
 
 ## Persistence
 
@@ -73,8 +84,10 @@ Default policy: `max_sats_per_request=100000`, `max_requests_per_hour=30`,
 | SQLite | local development when no runtime vault and no database URL (`AGENTIC_PAY_SQLITE`, default `agentic-pay.sqlite3`) |
 | In-memory | tests (`MemoryStore`) |
 
-Tables: `agentic_pay_requests`, `agentic_pay_receipts`, `agentic_pay_policies`.
-Unique constraint: `(patron_npub, payment_hash)`. No wallet-secret columns.
+Tables: `agentic_pay_requests`, `agentic_pay_receipts`, `agentic_pay_policies`,
+`agentic_pay_nwc_entries`, `agentic_pay_nwc_removed`, `agentic_pay_pairings`.
+Unique constraint: `(patron_npub, payment_hash)`. NWC tables store patron npub,
+entry ID, name, and last-change time. They never store an NWC connection string.
 
 ## Quick Start
 
@@ -137,6 +150,14 @@ uses `frontend/functions/mcp.js`.
 | `agentic_pay_cancel_request` | write | Cancel a pending request |
 | `agentic_pay_get_policy` | free | Read caps and pause |
 | `agentic_pay_set_policy` | write | Set caps and the service pause switch |
+| `agentic_pay_sync_nwc_entries` | free | Replace this patron's NWC entry IDs and names |
+| `agentic_pay_list_nwc_entries` | free | Paginated NWC IDs and names, plus frontend-removed IDs |
+| `agentic_pay_rename_nwc_entry` | free | Rename one NWC entry |
+| `agentic_pay_remove_nwc_entry` | free | Remove one NWC entry |
+| `agentic_pay_list_pairings` | free | List MCP and NWC pairings |
+| `agentic_pay_save_pairing` | write | Create or update a pairing |
+| `agentic_pay_remove_pairing` | write | Remove a pairing |
+| `agentic_pay_set_pairing_policy` | write | Set caps and pause for one pairing |
 | `agentic_pay_test_watch_ping` | free | Non-spending reachability ping for the Pricing Studio Watch app |
 | `agentic_pay_check_balance` | free | Check credit balance |
 | `agentic_pay_purchase_credits` | free | Buy credits via Lightning |

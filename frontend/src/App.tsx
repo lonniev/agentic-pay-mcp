@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { BookOpen, Clock, Receipt, Settings, Shield, Wallet as WalletIcon } from "lucide-react";
+import { BookOpen, Clock, Link2, Receipt, Settings, Shield, Unplug, Wallet as WalletIcon } from "lucide-react";
 import {
   AppShell,
   SiteNav,
@@ -22,6 +22,8 @@ const Pending = lazy(() => import("./pages/Pending.tsx"));
 const Receipts = lazy(() => import("./pages/Receipts.tsx"));
 const Setup = lazy(() => import("./pages/Setup.tsx"));
 const Policy = lazy(() => import("./pages/Policy.tsx"));
+const NwcConnections = lazy(() => import("./pages/NwcConnections.tsx"));
+const Pairings = lazy(() => import("./pages/Pairings.tsx"));
 const Profile = lazy(() => import("./pages/Profile.tsx"));
 const WalletPage = lazy(() => import("./pages/Wallet.tsx"));
 const Prices = lazy(() => import("./pages/Prices.tsx"));
@@ -69,17 +71,11 @@ function Nav() {
         <div className="flex flex-wrap items-center gap-2">
           <Brand />
           <nav className="order-last flex w-full flex-wrap items-center gap-1 sm:order-none sm:ml-auto sm:w-auto">
-            <Link to="/" className={pathname === "/" || pathname === "/welcome" ? "chip chip-on" : "chip"}>
-              {t("nav.welcome")}
-            </Link>
             <Link to="/guide" className={pathname === "/guide" ? "chip chip-on" : "chip"}>
               {t("nav.guide")}
             </Link>
             <Link to="/terminology" className={pathname === "/terminology" ? "chip chip-on" : "chip"}>
               {t("nav.terminology")}
-            </Link>
-            <Link to="/sources" className={pathname === "/sources" ? "chip chip-on" : "chip"}>
-              {t("nav.sources")}
             </Link>
             <Link to="/signin" className="chip chip-accent">
               {t("nav.signIn")}
@@ -93,9 +89,12 @@ function Nav() {
     { href: "/pending", label: t("nav.pending"), icon: <Clock size={16} aria-hidden /> },
     { href: "/receipts", label: t("nav.receipts"), icon: <Receipt size={16} aria-hidden /> },
     { href: "/setup", label: t("nav.setup"), icon: <Settings size={16} aria-hidden /> },
+    { href: "/nwc", label: t("nav.nwc"), icon: <Unplug size={16} aria-hidden /> },
+    { href: "/pairings", label: t("nav.pairings"), icon: <Link2 size={16} aria-hidden /> },
     { href: "/policy", label: t("nav.policy"), icon: <Shield size={16} aria-hidden /> },
     { href: "/wallet", label: t("nav.wallet"), icon: <WalletIcon size={16} aria-hidden /> },
     { href: "/guide", label: t("nav.guide"), icon: <BookOpen size={16} aria-hidden /> },
+    { href: "/terminology", label: t("nav.terminology"), icon: <BookOpen size={16} aria-hidden /> },
   ];
   return (
     <header className="border-b border-[var(--tb-line)] bg-[var(--tb-surface)] px-3 py-2 sm:px-4">
@@ -107,12 +106,7 @@ function Nav() {
         collapse="(max-width: 767px)"
         account={{
           npub: session.npub,
-          links: [
-            { href: "/profile", label: t("nav.profile") },
-            { href: "/welcome", label: t("nav.welcome") },
-            { href: "/terminology", label: t("nav.terminology") },
-            { href: "/sources", label: t("nav.sources") },
-          ],
+          links: [{ href: "/profile", label: t("nav.profile") }],
           onSignOut: session.signOut,
         }}
         classNames={NAV}
@@ -197,6 +191,22 @@ function Site() {
                 element={
                   <Guard>
                     <Setup />
+                  </Guard>
+                }
+              />
+              <Route
+                path="nwc"
+                element={
+                  <Guard>
+                    <NwcConnections />
+                  </Guard>
+                }
+              />
+              <Route
+                path="pairings"
+                element={
+                  <Guard>
+                    <Pairings />
                   </Guard>
                 }
               />

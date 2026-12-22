@@ -31,6 +31,8 @@ describe("routes", () => {
     expect(PUBLIC_PATHS).toContain("/terminology");
     expect(PUBLIC_PATHS).toContain("/sources");
     expect(SIGNED_IN_PATHS).toContain("/pending");
+    expect(SIGNED_IN_PATHS).toContain("/nwc");
+    expect(SIGNED_IN_PATHS).toContain("/pairings");
     expect(SIGNED_IN_PATHS).toContain("/wallet");
     expect(SIGNED_IN_PATHS).toContain("/profile");
     expect(new Set(ALL_PATHS).size).toBe(ALL_PATHS.length);

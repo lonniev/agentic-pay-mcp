@@ -144,3 +144,126 @@ export async function setPolicy(
 export async function testWatchPing(): Promise<PingResult> {
   return refuse(await callTool<PingResult>("test_watch_ping"), "test_watch_ping");
 }
+
+export interface NwcEntryRow {
+  id: string;
+  name: string;
+  updated_at: number;
+}
+
+export interface ListNwcResult {
+  success: boolean;
+  total: number;
+  limit: number;
+  offset: number;
+  rows: NwcEntryRow[];
+  removed_ids: string[];
+  error?: string;
+}
+
+export interface PairingRow {
+  pairing_id: string;
+  origin_mcp: string;
+  nwc_entry_id: string;
+  nwc_name: string;
+  nwc_available: boolean;
+  max_sats_per_request: number;
+  max_requests_per_hour: number;
+  paused: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ListPairingsResult {
+  success: boolean;
+  total: number;
+  limit: number;
+  offset: number;
+  rows: PairingRow[];
+  error?: string;
+}
+
+export async function listNwcEntries(limit = 100, offset = 0): Promise<ListNwcResult> {
+  return refuse(
+    await callTool<ListNwcResult>("list_nwc_entries", { limit, offset }),
+    "list_nwc_entries",
+  );
+}
+
+export async function listAllNwcEntries(): Promise<ListNwcResult> {
+  const first = await listNwcEntries(100, 0);
+  const rows = [...first.rows];
+  while (rows.length < first.total) {
+    const next = await listNwcEntries(100, rows.length);
+    if (!next.rows.length) break;
+    rows.push(...next.rows);
+  }
+  return { ...first, rows, total: first.total };
+}
+
+export async function renameNwcEntry(entryId: string, name: string): Promise<NwcEntryRow & { success: boolean }> {
+  return refuse(
+    await callTool<NwcEntryRow & { success: boolean }>("rename_nwc_entry", { entry_id: entryId, name }),
+    "rename_nwc_entry",
+  );
+}
+
+export async function removeNwcEntry(entryId: string): Promise<{ success: boolean; id: string; removed: boolean }> {
+  return refuse(
+    await callTool<{ success: boolean; id: string; removed: boolean }>("remove_nwc_entry", { entry_id: entryId }),
+    "remove_nwc_entry",
+  );
+}
+
+export async function listPairings(limit = 100, offset = 0): Promise<ListPairingsResult> {
+  return refuse(
+    await callTool<ListPairingsResult>("list_pairings", { limit, offset }),
+    "list_pairings",
+  );
+}
+
+export async function listAllPairings(): Promise<PairingRow[]> {
+  const first = await listPairings(100, 0);
+  const rows = [...first.rows];
+  while (rows.length < first.total) {
+    const next = await listPairings(100, rows.length);
+    if (!next.rows.length) break;
+    rows.push(...next.rows);
+  }
+  return rows;
+}
+
+export async function savePairing(args: {
+  origin_mcp: string;
+  nwc_entry_id: string;
+  max_sats_per_request?: number;
+  max_requests_per_hour?: number;
+  paused?: boolean;
+  pairing_id?: string;
+}): Promise<PairingRow & { success: boolean }> {
+  return refuse(await callTool<PairingRow & { success: boolean }>("save_pairing", args), "save_pairing");
+}
+
+export async function removePairing(pairingId: string): Promise<{ success: boolean; pairing_id: string }> {
+  return refuse(
+    await callTool<{ success: boolean; pairing_id: string }>("remove_pairing", { pairing_id: pairingId }),
+    "remove_pairing",
+  );
+}
+
+export async function setPairingPolicy(
+  pairingId: string,
+  maxSatsPerRequest: number,
+  maxRequestsPerHour: number,
+  paused: boolean,
+): Promise<PairingRow & { success: boolean }> {
+  return refuse(
+    await callTool<PairingRow & { success: boolean }>("set_pairing_policy", {
+      pairing_id: pairingId,
+      max_sats_per_request: maxSatsPerRequest,
+      max_requests_per_hour: maxRequestsPerHour,
+      paused,
+    }),
+    "set_pairing_policy",
+  );
+}

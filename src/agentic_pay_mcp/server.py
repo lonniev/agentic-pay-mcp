@@ -28,7 +28,7 @@ from tollbooth.tool_identity import (
     ToolIdentity,
 )
 
-from agentic_pay_mcp import __version__, service
+from agentic_pay_mcp import __version__, nwc, pairings, service
 from agentic_pay_mcp.courier import get_courier
 from agentic_pay_mcp.store import get_store
 
@@ -55,8 +55,12 @@ mcp = FastMCP(
         "agentic_pay_list_pending_requests returns open invoices for QR payment.\n"
         "agentic_pay_submit_manual_preimage settles a request the patron paid by QR.\n"
         "agentic_pay_list_receipts is the paginated history.\n"
-        "agentic_pay_get_policy / agentic_pay_set_policy hold caps and the pause switch.\n"
-        "agentic_pay_test_watch_ping sends a non-spending dry-run Courier ping.\n\n"
+        "agentic_pay_get_policy / agentic_pay_set_policy hold the patron-level caps and pause switch.\n"
+        "agentic_pay_sync_nwc_entries / agentic_pay_list_nwc_entries store NWC entry IDs and names.\n"
+        "agentic_pay_rename_nwc_entry / agentic_pay_remove_nwc_entry serve the Agentic Pay frontend.\n"
+        "agentic_pay_list_pairings / agentic_pay_save_pairing associate a Tollbooth DPYC MCP with an NWC entry.\n"
+        "agentic_pay_test_watch_ping sends a non-spending dry-run Courier ping.\n"
+        "The broker never stores NWC URIs, wallet secrets, macaroons, or private keys.\n\n"
         "## Onboarding\n"
         "Call agentic_pay_get_operator_onboarding_status to check configuration readiness.\n"
         "1. Register with an Authority (provides a Neon database automatically)\n"
@@ -81,6 +85,14 @@ CANCEL_REQUEST_UUID = "88b1f4ac-22fe-4161-b257-1b6ef337ab2e"
 GET_POLICY_UUID = "12fbbcb7-2cbb-41bf-8cc7-a27e317738b2"
 SET_POLICY_UUID = "03c1928a-4808-4eff-a18d-6d7d65e5c405"
 TEST_WATCH_PING_UUID = "332d9989-4ffa-4aa0-b490-011092896d64"
+SYNC_NWC_ENTRIES_UUID = "c80759be-9cf7-4c27-a27e-4b2f3d1fda25"
+LIST_NWC_ENTRIES_UUID = "ffd53560-e6cc-420f-90b2-c98e3c9366c5"
+RENAME_NWC_ENTRY_UUID = "850cccc4-8958-44b0-84fc-fbe4b31a7072"
+REMOVE_NWC_ENTRY_UUID = "8790ce76-8842-4f34-95f3-cb5400702ac0"
+LIST_PAIRINGS_UUID = "08fede32-7e54-4cce-8a72-bf4651a3a4a4"
+SAVE_PAIRING_UUID = "e9411a03-85d0-4bac-8a03-f3a735c87952"
+REMOVE_PAIRING_UUID = "48ef95a0-7484-40be-9ffa-7010c7342a92"
+SET_PAIRING_POLICY_UUID = "0c4e2bf5-2c21-46f6-a9c1-5bdd450b1d02"
 
 _DOMAIN_TOOLS = [
     ToolIdentity(
@@ -154,6 +166,70 @@ _DOMAIN_TOOLS = [
         title="Test the Pricing Studio Watch app ping",
         behavior=WRITES_REMOTE,
         intent="Send a non-spending payment_approval ping to the Pricing Studio Watch app",
+    ),
+    ToolIdentity(
+        tool_id=SYNC_NWC_ENTRIES_UUID,
+        capability="sync_nwc_entries",
+        category="free",
+        title="Sync NWC entries",
+        behavior=WRITES,
+        intent="Replace this patron's saved NWC entry IDs and names from Pricing Studio",
+    ),
+    ToolIdentity(
+        tool_id=LIST_NWC_ENTRIES_UUID,
+        capability="list_nwc_entries",
+        category="free",
+        title="List NWC entries",
+        behavior=READS,
+        intent="Paginated NWC entry IDs and names, plus IDs removed on the frontend",
+    ),
+    ToolIdentity(
+        tool_id=RENAME_NWC_ENTRY_UUID,
+        capability="rename_nwc_entry",
+        category="free",
+        title="Rename NWC entry",
+        behavior=WRITES,
+        intent="Rename one saved NWC entry without changing its ID",
+    ),
+    ToolIdentity(
+        tool_id=REMOVE_NWC_ENTRY_UUID,
+        capability="remove_nwc_entry",
+        category="free",
+        title="Remove NWC entry",
+        behavior=WRITES,
+        intent="Remove one saved NWC entry and remember the ID so a later sync cannot restore it",
+    ),
+    ToolIdentity(
+        tool_id=LIST_PAIRINGS_UUID,
+        capability="list_pairings",
+        category="free",
+        title="List pairings",
+        behavior=READS,
+        intent="Paginated associations of a Tollbooth DPYC MCP and an NWC entry",
+    ),
+    ToolIdentity(
+        tool_id=SAVE_PAIRING_UUID,
+        capability="save_pairing",
+        category="write",
+        title="Save pairing",
+        behavior=WRITES,
+        intent="Create or update a pairing of one Tollbooth DPYC MCP and one NWC entry",
+    ),
+    ToolIdentity(
+        tool_id=REMOVE_PAIRING_UUID,
+        capability="remove_pairing",
+        category="write",
+        title="Remove pairing",
+        behavior=WRITES,
+        intent="Remove one pairing of a Tollbooth DPYC MCP and an NWC entry",
+    ),
+    ToolIdentity(
+        tool_id=SET_PAIRING_POLICY_UUID,
+        capability="set_pairing_policy",
+        category="write",
+        title="Set pairing policy",
+        behavior=WRITES,
+        intent="Set caps and pause for one pairing",
     ),
 ]
 
@@ -371,6 +447,178 @@ async def test_watch_ping(
     """Send a non-spending payment_approval ping to verify reachability of the Pricing Studio Watch app."""
     store, courier = await _deps()
     return await service.test_watch_ping(store, courier, npub=npub)
+
+
+@tool
+@runtime.paid_tool(SYNC_NWC_ENTRIES_UUID)
+async def sync_nwc_entries(
+    entries: list[dict[str, Any]],
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Replace this patron's saved NWC entry IDs and names.
+
+    Pricing Studio on iPhone or iPad calls this after an add, rename,
+    replacement, or removal. Each item is ``{"id": UUID, "name": ...}``.
+    Connection strings are refused. IDs removed on the Agentic Pay frontend
+    stay removed until an upload omits them.
+
+    Args:
+        entries: The full set of this patron's NWC entry IDs and names.
+    """
+    store, _courier = await _deps()
+    return await nwc.sync_nwc_entries(store, npub=npub, entries=entries)
+
+
+@tool
+@runtime.paid_tool(LIST_NWC_ENTRIES_UUID)
+async def list_nwc_entries(
+    limit: int = 20,
+    offset: int = 0,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated NWC entry IDs and names for this patron.
+
+    Also returns ``removed_ids`` for entries removed on the Agentic Pay
+    frontend, so Pricing Studio can delete those connections from the iOS
+    Keychain.
+
+    Args:
+        limit: Page size (1-100, default 20).
+        offset: Rows to skip.
+    """
+    store, _courier = await _deps()
+    return await nwc.list_nwc_entries(store, npub=npub, limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(RENAME_NWC_ENTRY_UUID)
+async def rename_nwc_entry(
+    entry_id: str,
+    name: str,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Rename one saved NWC entry. The ID stays the same.
+
+    Args:
+        entry_id: UUID of the NWC entry.
+        name: New display name.
+    """
+    store, _courier = await _deps()
+    return await nwc.rename_nwc_entry(store, npub=npub, entry_id=entry_id, name=name)
+
+
+@tool
+@runtime.paid_tool(REMOVE_NWC_ENTRY_UUID)
+async def remove_nwc_entry(
+    entry_id: str,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Remove one saved NWC entry from this patron's list.
+
+    The ID is remembered so a later full-set upload from Pricing Studio
+    cannot restore it until Pricing Studio omits that ID.
+
+    Args:
+        entry_id: UUID of the NWC entry.
+    """
+    store, _courier = await _deps()
+    return await nwc.remove_nwc_entry(store, npub=npub, entry_id=entry_id)
+
+
+@tool
+@runtime.paid_tool(LIST_PAIRINGS_UUID)
+async def list_pairings(
+    limit: int = 20,
+    offset: int = 0,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated pairings of one Tollbooth DPYC MCP and one NWC entry.
+
+    Args:
+        limit: Page size (1-100, default 20).
+        offset: Rows to skip.
+    """
+    store, _courier = await _deps()
+    return await pairings.list_pairings(store, npub=npub, limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(SAVE_PAIRING_UUID)
+async def save_pairing(
+    origin_mcp: str,
+    nwc_entry_id: str,
+    max_sats_per_request: int | None = None,
+    max_requests_per_hour: int | None = None,
+    paused: bool | None = None,
+    pairing_id: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a pairing of one Tollbooth DPYC MCP and one NWC entry.
+
+    A new pairing copies the patron-level policy unless caps or pause are given.
+
+    Args:
+        origin_mcp: Name of the Tollbooth DPYC MCP this pairing covers.
+        nwc_entry_id: UUID of a saved NWC entry.
+        max_sats_per_request: Optional cap for this pairing.
+        max_requests_per_hour: Optional hourly cap for this pairing.
+        paused: Optional pause switch for this pairing.
+        pairing_id: Existing pairing to update. Empty creates or updates by origin MCP.
+    """
+    store, _courier = await _deps()
+    return await pairings.save_pairing(
+        store,
+        npub=npub,
+        origin_mcp=origin_mcp,
+        nwc_entry_id=nwc_entry_id,
+        max_sats_per_request=max_sats_per_request,
+        max_requests_per_hour=max_requests_per_hour,
+        paused=paused,
+        pairing_id=pairing_id,
+    )
+
+
+@tool
+@runtime.paid_tool(REMOVE_PAIRING_UUID)
+async def remove_pairing(
+    pairing_id: str,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Remove one pairing.
+
+    Args:
+        pairing_id: The pairing to remove.
+    """
+    store, _courier = await _deps()
+    return await pairings.remove_pairing(store, npub=npub, pairing_id=pairing_id)
+
+
+@tool
+@runtime.paid_tool(SET_PAIRING_POLICY_UUID)
+async def set_pairing_policy(
+    pairing_id: str,
+    max_sats_per_request: int,
+    max_requests_per_hour: int,
+    paused: bool,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Set caps and pause for one pairing.
+
+    Args:
+        pairing_id: The pairing whose policy to change.
+        max_sats_per_request: Maximum decoded invoice amount this pairing will consider.
+        max_requests_per_hour: Maximum new payment requests for this pairing in a rolling hour.
+        paused: When true, new spending requests for this pairing are refused.
+    """
+    store, _courier = await _deps()
+    return await pairings.set_pairing_policy(
+        store,
+        npub=npub,
+        pairing_id=pairing_id,
+        max_sats_per_request=max_sats_per_request,
+        max_requests_per_hour=max_requests_per_hour,
+        paused=paused,
+    )
 
 
 def main() -> None:

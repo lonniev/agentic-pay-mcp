@@ -1,7 +1,7 @@
-"""Persistence for payment requests, receipts, and patron policy.
+"""Persistence for payment requests, receipts, patron policy, NWC names, and pairings.
 
-Three tables, unique ``(patron_npub, payment_hash)``, and no wallet-secret
-columns. Production uses the operator runtime vault from Authority bootstrap.
+Unique ``(patron_npub, payment_hash)``, and no wallet-secret columns.
+Production uses the operator runtime vault from Authority bootstrap.
 Local development and tests use SQLite or the in-memory store.
 """
 
@@ -20,6 +20,9 @@ from agentic_pay_mcp.policy import PatronPolicy, default_policy
 REQUESTS = "agentic_pay_requests"
 RECEIPTS = "agentic_pay_receipts"
 POLICIES = "agentic_pay_policies"
+NWC_ENTRIES = "agentic_pay_nwc_entries"
+NWC_REMOVED = "agentic_pay_nwc_removed"
+PAIRINGS = "agentic_pay_pairings"
 
 REQUEST_COLUMNS = (
     "request_id, patron_npub, payment_hash, bolt11, amount_sats, description, "
@@ -99,13 +102,56 @@ class PaymentReceipt:
         }
 
 
+@dataclass(slots=True)
+class NwcEntry:
+    patron_npub: str
+    entry_id: str
+    name: str
+    updated_at: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.entry_id,
+            "name": self.name,
+            "updated_at": self.updated_at,
+        }
+
+
+@dataclass(slots=True)
+class Pairing:
+    pairing_id: str
+    patron_npub: str
+    origin_mcp: str
+    nwc_entry_id: str
+    max_sats_per_request: int
+    max_requests_per_hour: int
+    paused: bool
+    created_at: int
+    updated_at: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "pairing_id": self.pairing_id,
+            "patron_npub": self.patron_npub,
+            "origin_mcp": self.origin_mcp,
+            "nwc_entry_id": self.nwc_entry_id,
+            "max_sats_per_request": self.max_sats_per_request,
+            "max_requests_per_hour": self.max_requests_per_hour,
+            "paused": self.paused,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+
 class PaymentStore(Protocol):
     async def ensure_schema(self) -> None: ...
     async def get_request(self, patron_npub: str, request_id: str) -> PaymentRequest | None: ...
     async def get_request_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentRequest | None: ...
     async def insert_request(self, row: PaymentRequest) -> PaymentRequest: ...
     async def update_request(self, row: PaymentRequest) -> None: ...
-    async def count_requests_since(self, patron_npub: str, since: int) -> int: ...
+    async def count_requests_since(
+        self, patron_npub: str, since: int, *, origin_mcp: str | None = None
+    ) -> int: ...
     async def list_pending(self, patron_npub: str, *, now: int) -> list[PaymentRequest]: ...
     async def list_history(
         self, patron_npub: str, *, limit: int, offset: int, status: str | None
@@ -115,6 +161,23 @@ class PaymentStore(Protocol):
     async def get_policy(self, patron_npub: str) -> PatronPolicy | None: ...
     async def upsert_policy(self, policy: PatronPolicy) -> PatronPolicy: ...
     async def expire_due(self, patron_npub: str, *, now: int) -> None: ...
+    async def get_nwc_entry(self, patron_npub: str, entry_id: str) -> NwcEntry | None: ...
+    async def upsert_nwc_entry(self, row: NwcEntry) -> NwcEntry: ...
+    async def delete_nwc_entry(self, patron_npub: str, entry_id: str) -> None: ...
+    async def replace_nwc_entries(self, patron_npub: str, rows: list[NwcEntry]) -> None: ...
+    async def list_nwc_entries(
+        self, patron_npub: str, *, limit: int, offset: int
+    ) -> tuple[int, list[NwcEntry]]: ...
+    async def list_nwc_removed(self, patron_npub: str) -> list[str]: ...
+    async def mark_nwc_removed(self, patron_npub: str, entry_id: str, *, removed_at: int) -> None: ...
+    async def clear_nwc_removed(self, patron_npub: str, entry_id: str) -> None: ...
+    async def get_pairing(self, patron_npub: str, pairing_id: str) -> Pairing | None: ...
+    async def get_pairing_by_origin(self, patron_npub: str, origin_mcp: str) -> Pairing | None: ...
+    async def upsert_pairing(self, row: Pairing) -> Pairing: ...
+    async def delete_pairing(self, patron_npub: str, pairing_id: str) -> None: ...
+    async def list_pairings(
+        self, patron_npub: str, *, limit: int, offset: int
+    ) -> tuple[int, list[Pairing]]: ...
 
 
 _DDL = [
@@ -155,6 +218,31 @@ _DDL = [
         max_requests_per_hour INTEGER NOT NULL,
         paused INTEGER NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL
+    )""",
+    f"""CREATE TABLE IF NOT EXISTS {NWC_ENTRIES} (
+        patron_npub TEXT NOT NULL,
+        entry_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (patron_npub, entry_id)
+    )""",
+    f"""CREATE TABLE IF NOT EXISTS {NWC_REMOVED} (
+        patron_npub TEXT NOT NULL,
+        entry_id TEXT NOT NULL,
+        removed_at INTEGER NOT NULL,
+        PRIMARY KEY (patron_npub, entry_id)
+    )""",
+    f"""CREATE TABLE IF NOT EXISTS {PAIRINGS} (
+        pairing_id TEXT PRIMARY KEY,
+        patron_npub TEXT NOT NULL,
+        origin_mcp TEXT NOT NULL,
+        nwc_entry_id TEXT NOT NULL,
+        max_sats_per_request INTEGER NOT NULL,
+        max_requests_per_hour INTEGER NOT NULL,
+        paused INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE (patron_npub, origin_mcp)
     )""",
 ]
 
@@ -204,6 +292,29 @@ def _row_to_policy(row: dict[str, Any]) -> PatronPolicy:
     )
 
 
+def _row_to_nwc(row: dict[str, Any]) -> NwcEntry:
+    return NwcEntry(
+        patron_npub=str(row["patron_npub"]),
+        entry_id=str(row["entry_id"]),
+        name=str(row["name"]),
+        updated_at=int(row["updated_at"]),
+    )
+
+
+def _row_to_pairing(row: dict[str, Any]) -> Pairing:
+    return Pairing(
+        pairing_id=str(row["pairing_id"]),
+        patron_npub=str(row["patron_npub"]),
+        origin_mcp=str(row["origin_mcp"]),
+        nwc_entry_id=str(row["nwc_entry_id"]),
+        max_sats_per_request=int(row["max_sats_per_request"]),
+        max_requests_per_hour=int(row["max_requests_per_hour"]),
+        paused=bool(int(row.get("paused") or 0)),
+        created_at=int(row["created_at"]),
+        updated_at=int(row["updated_at"]),
+    )
+
+
 class MemoryStore:
     """In-process store for tests. Unique hashes are enforced in insert."""
 
@@ -211,6 +322,9 @@ class MemoryStore:
         self.requests: dict[str, PaymentRequest] = {}
         self.receipts: dict[str, PaymentReceipt] = {}
         self.policies: dict[str, PatronPolicy] = {}
+        self.nwc_entries: dict[tuple[str, str], NwcEntry] = {}
+        self.nwc_removed: dict[tuple[str, str], int] = {}
+        self.pairings: dict[str, Pairing] = {}
         self._hash_index: dict[tuple[str, str], str] = {}
 
     async def ensure_schema(self) -> None:
@@ -242,11 +356,16 @@ class MemoryStore:
     async def update_request(self, row: PaymentRequest) -> None:
         self.requests[row.request_id] = row
 
-    async def count_requests_since(self, patron_npub: str, since: int) -> int:
+    async def count_requests_since(
+        self, patron_npub: str, since: int, *, origin_mcp: str | None = None
+    ) -> int:
         return sum(
             1
             for row in self.requests.values()
-            if row.patron_npub == patron_npub and not row.dry_run and row.created_at >= since
+            if row.patron_npub == patron_npub
+            and not row.dry_run
+            and row.created_at >= since
+            and (origin_mcp is None or row.origin_mcp == origin_mcp)
         )
 
     async def expire_due(self, patron_npub: str, *, now: int) -> None:
@@ -305,6 +424,68 @@ class MemoryStore:
     async def upsert_policy(self, policy: PatronPolicy) -> PatronPolicy:
         self.policies[policy.patron_npub] = policy
         return policy
+
+    async def get_nwc_entry(self, patron_npub: str, entry_id: str) -> NwcEntry | None:
+        return self.nwc_entries.get((patron_npub, entry_id))
+
+    async def upsert_nwc_entry(self, row: NwcEntry) -> NwcEntry:
+        self.nwc_entries[(row.patron_npub, row.entry_id)] = row
+        return row
+
+    async def delete_nwc_entry(self, patron_npub: str, entry_id: str) -> None:
+        self.nwc_entries.pop((patron_npub, entry_id), None)
+
+    async def replace_nwc_entries(self, patron_npub: str, rows: list[NwcEntry]) -> None:
+        for key in [key for key in self.nwc_entries if key[0] == patron_npub]:
+            del self.nwc_entries[key]
+        for row in rows:
+            self.nwc_entries[(row.patron_npub, row.entry_id)] = row
+
+    async def list_nwc_entries(
+        self, patron_npub: str, *, limit: int, offset: int
+    ) -> tuple[int, list[NwcEntry]]:
+        rows = [row for row in self.nwc_entries.values() if row.patron_npub == patron_npub]
+        rows.sort(key=lambda r: (r.name.lower(), r.entry_id))
+        return len(rows), rows[offset : offset + limit]
+
+    async def list_nwc_removed(self, patron_npub: str) -> list[str]:
+        ids = [entry_id for (npub, entry_id) in self.nwc_removed if npub == patron_npub]
+        ids.sort()
+        return ids
+
+    async def mark_nwc_removed(self, patron_npub: str, entry_id: str, *, removed_at: int) -> None:
+        self.nwc_removed[(patron_npub, entry_id)] = removed_at
+
+    async def clear_nwc_removed(self, patron_npub: str, entry_id: str) -> None:
+        self.nwc_removed.pop((patron_npub, entry_id), None)
+
+    async def get_pairing(self, patron_npub: str, pairing_id: str) -> Pairing | None:
+        row = self.pairings.get(pairing_id)
+        if row is None or row.patron_npub != patron_npub:
+            return None
+        return row
+
+    async def get_pairing_by_origin(self, patron_npub: str, origin_mcp: str) -> Pairing | None:
+        for row in self.pairings.values():
+            if row.patron_npub == patron_npub and row.origin_mcp == origin_mcp:
+                return row
+        return None
+
+    async def upsert_pairing(self, row: Pairing) -> Pairing:
+        self.pairings[row.pairing_id] = row
+        return row
+
+    async def delete_pairing(self, patron_npub: str, pairing_id: str) -> None:
+        row = self.pairings.get(pairing_id)
+        if row is not None and row.patron_npub == patron_npub:
+            del self.pairings[pairing_id]
+
+    async def list_pairings(
+        self, patron_npub: str, *, limit: int, offset: int
+    ) -> tuple[int, list[Pairing]]:
+        rows = [row for row in self.pairings.values() if row.patron_npub == patron_npub]
+        rows.sort(key=lambda r: (r.origin_mcp.lower(), r.pairing_id))
+        return len(rows), rows[offset : offset + limit]
 
 
 class SqliteStore:
@@ -379,13 +560,22 @@ class SqliteStore:
             (row.status, row.updated_at, row.error, row.request_id, row.patron_npub),
         )
 
-    async def count_requests_since(self, patron_npub: str, since: int) -> int:
+    async def count_requests_since(
+        self, patron_npub: str, since: int, *, origin_mcp: str | None = None
+    ) -> int:
         await self.ensure_schema()
-        rows = self._execute(
-            f"""SELECT COUNT(*) AS n FROM {REQUESTS}
-                WHERE patron_npub = ? AND dry_run = 0 AND created_at >= ?""",
-            (patron_npub, since),
-        )
+        if origin_mcp is None:
+            rows = self._execute(
+                f"""SELECT COUNT(*) AS n FROM {REQUESTS}
+                    WHERE patron_npub = ? AND dry_run = 0 AND created_at >= ?""",
+                (patron_npub, since),
+            )
+        else:
+            rows = self._execute(
+                f"""SELECT COUNT(*) AS n FROM {REQUESTS}
+                    WHERE patron_npub = ? AND dry_run = 0 AND created_at >= ? AND origin_mcp = ?""",
+                (patron_npub, since, origin_mcp),
+            )
         return int(rows[0]["n"]) if rows else 0
 
     async def expire_due(self, patron_npub: str, *, now: int) -> None:
@@ -489,6 +679,145 @@ class SqliteStore:
         )
         return policy
 
+    async def get_nwc_entry(self, patron_npub: str, entry_id: str) -> NwcEntry | None:
+        await self.ensure_schema()
+        rows = self._execute(
+            f"SELECT patron_npub, entry_id, name, updated_at FROM {NWC_ENTRIES} WHERE patron_npub = ? AND entry_id = ?",
+            (patron_npub, entry_id),
+        )
+        return _row_to_nwc(rows[0]) if rows else None
+
+    async def upsert_nwc_entry(self, row: NwcEntry) -> NwcEntry:
+        await self.ensure_schema()
+        self._execute(
+            f"""INSERT INTO {NWC_ENTRIES} (patron_npub, entry_id, name, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT (patron_npub, entry_id) DO UPDATE SET
+                    name = excluded.name, updated_at = excluded.updated_at""",
+            (row.patron_npub, row.entry_id, row.name, row.updated_at),
+        )
+        return row
+
+    async def delete_nwc_entry(self, patron_npub: str, entry_id: str) -> None:
+        await self.ensure_schema()
+        self._execute(
+            f"DELETE FROM {NWC_ENTRIES} WHERE patron_npub = ? AND entry_id = ?",
+            (patron_npub, entry_id),
+        )
+
+    async def replace_nwc_entries(self, patron_npub: str, rows: list[NwcEntry]) -> None:
+        await self.ensure_schema()
+        self._execute(f"DELETE FROM {NWC_ENTRIES} WHERE patron_npub = ?", (patron_npub,))
+        for row in rows:
+            await self.upsert_nwc_entry(row)
+
+    async def list_nwc_entries(
+        self, patron_npub: str, *, limit: int, offset: int
+    ) -> tuple[int, list[NwcEntry]]:
+        await self.ensure_schema()
+        count_rows = self._execute(
+            f"SELECT COUNT(*) AS n FROM {NWC_ENTRIES} WHERE patron_npub = ?",
+            (patron_npub,),
+        )
+        total = int(count_rows[0]["n"]) if count_rows else 0
+        rows = self._execute(
+            f"""SELECT patron_npub, entry_id, name, updated_at FROM {NWC_ENTRIES}
+                WHERE patron_npub = ? ORDER BY name COLLATE NOCASE, entry_id LIMIT ? OFFSET ?""",
+            (patron_npub, limit, offset),
+        )
+        return total, [_row_to_nwc(r) for r in rows]
+
+    async def list_nwc_removed(self, patron_npub: str) -> list[str]:
+        await self.ensure_schema()
+        rows = self._execute(
+            f"SELECT entry_id FROM {NWC_REMOVED} WHERE patron_npub = ? ORDER BY entry_id",
+            (patron_npub,),
+        )
+        return [str(r["entry_id"]) for r in rows]
+
+    async def mark_nwc_removed(self, patron_npub: str, entry_id: str, *, removed_at: int) -> None:
+        await self.ensure_schema()
+        self._execute(
+            f"""INSERT INTO {NWC_REMOVED} (patron_npub, entry_id, removed_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT (patron_npub, entry_id) DO UPDATE SET removed_at = excluded.removed_at""",
+            (patron_npub, entry_id, removed_at),
+        )
+
+    async def clear_nwc_removed(self, patron_npub: str, entry_id: str) -> None:
+        await self.ensure_schema()
+        self._execute(
+            f"DELETE FROM {NWC_REMOVED} WHERE patron_npub = ? AND entry_id = ?",
+            (patron_npub, entry_id),
+        )
+
+    async def get_pairing(self, patron_npub: str, pairing_id: str) -> Pairing | None:
+        await self.ensure_schema()
+        rows = self._execute(
+            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
+                       max_requests_per_hour, paused, created_at, updated_at
+                FROM {PAIRINGS} WHERE patron_npub = ? AND pairing_id = ?""",
+            (patron_npub, pairing_id),
+        )
+        return _row_to_pairing(rows[0]) if rows else None
+
+    async def get_pairing_by_origin(self, patron_npub: str, origin_mcp: str) -> Pairing | None:
+        await self.ensure_schema()
+        rows = self._execute(
+            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
+                       max_requests_per_hour, paused, created_at, updated_at
+                FROM {PAIRINGS} WHERE patron_npub = ? AND origin_mcp = ?""",
+            (patron_npub, origin_mcp),
+        )
+        return _row_to_pairing(rows[0]) if rows else None
+
+    async def upsert_pairing(self, row: Pairing) -> Pairing:
+        await self.ensure_schema()
+        self._execute(
+            f"""INSERT INTO {PAIRINGS} (
+                    pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
+                    max_requests_per_hour, paused, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (pairing_id) DO UPDATE SET
+                    origin_mcp = excluded.origin_mcp,
+                    nwc_entry_id = excluded.nwc_entry_id,
+                    max_sats_per_request = excluded.max_sats_per_request,
+                    max_requests_per_hour = excluded.max_requests_per_hour,
+                    paused = excluded.paused,
+                    updated_at = excluded.updated_at""",
+            (
+                row.pairing_id, row.patron_npub, row.origin_mcp, row.nwc_entry_id,
+                row.max_sats_per_request, row.max_requests_per_hour, int(row.paused),
+                row.created_at, row.updated_at,
+            ),
+        )
+        return row
+
+    async def delete_pairing(self, patron_npub: str, pairing_id: str) -> None:
+        await self.ensure_schema()
+        self._execute(
+            f"DELETE FROM {PAIRINGS} WHERE patron_npub = ? AND pairing_id = ?",
+            (patron_npub, pairing_id),
+        )
+
+    async def list_pairings(
+        self, patron_npub: str, *, limit: int, offset: int
+    ) -> tuple[int, list[Pairing]]:
+        await self.ensure_schema()
+        count_rows = self._execute(
+            f"SELECT COUNT(*) AS n FROM {PAIRINGS} WHERE patron_npub = ?",
+            (patron_npub,),
+        )
+        total = int(count_rows[0]["n"]) if count_rows else 0
+        rows = self._execute(
+            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
+                       max_requests_per_hour, paused, created_at, updated_at
+                FROM {PAIRINGS} WHERE patron_npub = ?
+                ORDER BY origin_mcp COLLATE NOCASE, pairing_id LIMIT ? OFFSET ?""",
+            (patron_npub, limit, offset),
+        )
+        return total, [_row_to_pairing(r) for r in rows]
+
 
 class NeonStore:
     """Neon Postgres backend using the SDK vault's SQL-over-HTTP client."""
@@ -518,6 +847,9 @@ class NeonStore:
                 stmt.replace(REQUESTS, self._t(REQUESTS))
                 .replace(RECEIPTS, self._t(RECEIPTS))
                 .replace(POLICIES, self._t(POLICIES))
+                .replace(NWC_ENTRIES, self._t(NWC_ENTRIES))
+                .replace(NWC_REMOVED, self._t(NWC_REMOVED))
+                .replace(PAIRINGS, self._t(PAIRINGS))
             )
             await self._execute(qualified)
         self._schema_done = True
@@ -568,13 +900,22 @@ class NeonStore:
             [row.status, row.updated_at, row.error, row.request_id, row.patron_npub],
         )
 
-    async def count_requests_since(self, patron_npub: str, since: int) -> int:
+    async def count_requests_since(
+        self, patron_npub: str, since: int, *, origin_mcp: str | None = None
+    ) -> int:
         await self.ensure_schema()
-        rows = await self._execute(
-            f"""SELECT COUNT(*) AS n FROM {self._t(REQUESTS)}
-                WHERE patron_npub = $1 AND dry_run = 0 AND created_at >= $2""",
-            [patron_npub, since],
-        )
+        if origin_mcp is None:
+            rows = await self._execute(
+                f"""SELECT COUNT(*) AS n FROM {self._t(REQUESTS)}
+                    WHERE patron_npub = $1 AND dry_run = 0 AND created_at >= $2""",
+                [patron_npub, since],
+            )
+        else:
+            rows = await self._execute(
+                f"""SELECT COUNT(*) AS n FROM {self._t(REQUESTS)}
+                    WHERE patron_npub = $1 AND dry_run = 0 AND created_at >= $2 AND origin_mcp = $3""",
+                [patron_npub, since, origin_mcp],
+            )
         return int(rows[0]["n"]) if rows else 0
 
     async def expire_due(self, patron_npub: str, *, now: int) -> None:
@@ -688,6 +1029,151 @@ class NeonStore:
             ],
         )
         return policy
+
+    async def get_nwc_entry(self, patron_npub: str, entry_id: str) -> NwcEntry | None:
+        await self.ensure_schema()
+        rows = await self._execute(
+            f"""SELECT patron_npub, entry_id, name, updated_at FROM {self._t(NWC_ENTRIES)}
+                WHERE patron_npub = $1 AND entry_id = $2""",
+            [patron_npub, entry_id],
+        )
+        return _row_to_nwc(rows[0]) if rows else None
+
+    async def upsert_nwc_entry(self, row: NwcEntry) -> NwcEntry:
+        await self.ensure_schema()
+        await self._execute(
+            f"""INSERT INTO {self._t(NWC_ENTRIES)} (patron_npub, entry_id, name, updated_at)
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (patron_npub, entry_id) DO UPDATE SET
+                    name = excluded.name, updated_at = excluded.updated_at""",
+            [row.patron_npub, row.entry_id, row.name, row.updated_at],
+        )
+        return row
+
+    async def delete_nwc_entry(self, patron_npub: str, entry_id: str) -> None:
+        await self.ensure_schema()
+        await self._execute(
+            f"DELETE FROM {self._t(NWC_ENTRIES)} WHERE patron_npub = $1 AND entry_id = $2",
+            [patron_npub, entry_id],
+        )
+
+    async def replace_nwc_entries(self, patron_npub: str, rows: list[NwcEntry]) -> None:
+        await self.ensure_schema()
+        await self._execute(
+            f"DELETE FROM {self._t(NWC_ENTRIES)} WHERE patron_npub = $1",
+            [patron_npub],
+        )
+        for row in rows:
+            await self.upsert_nwc_entry(row)
+
+    async def list_nwc_entries(
+        self, patron_npub: str, *, limit: int, offset: int
+    ) -> tuple[int, list[NwcEntry]]:
+        await self.ensure_schema()
+        table = self._t(NWC_ENTRIES)
+        count_rows = await self._execute(
+            f"SELECT COUNT(*) AS n FROM {table} WHERE patron_npub = $1",
+            [patron_npub],
+        )
+        total = int(count_rows[0]["n"]) if count_rows else 0
+        rows = await self._execute(
+            f"""SELECT patron_npub, entry_id, name, updated_at FROM {table}
+                WHERE patron_npub = $1 ORDER BY name, entry_id LIMIT $2 OFFSET $3""",
+            [patron_npub, limit, offset],
+        )
+        return total, [_row_to_nwc(r) for r in rows]
+
+    async def list_nwc_removed(self, patron_npub: str) -> list[str]:
+        await self.ensure_schema()
+        rows = await self._execute(
+            f"SELECT entry_id FROM {self._t(NWC_REMOVED)} WHERE patron_npub = $1 ORDER BY entry_id",
+            [patron_npub],
+        )
+        return [str(r["entry_id"]) for r in rows]
+
+    async def mark_nwc_removed(self, patron_npub: str, entry_id: str, *, removed_at: int) -> None:
+        await self.ensure_schema()
+        await self._execute(
+            f"""INSERT INTO {self._t(NWC_REMOVED)} (patron_npub, entry_id, removed_at)
+                VALUES ($1, $2, $3)
+                ON CONFLICT (patron_npub, entry_id) DO UPDATE SET removed_at = excluded.removed_at""",
+            [patron_npub, entry_id, removed_at],
+        )
+
+    async def clear_nwc_removed(self, patron_npub: str, entry_id: str) -> None:
+        await self.ensure_schema()
+        await self._execute(
+            f"DELETE FROM {self._t(NWC_REMOVED)} WHERE patron_npub = $1 AND entry_id = $2",
+            [patron_npub, entry_id],
+        )
+
+    async def get_pairing(self, patron_npub: str, pairing_id: str) -> Pairing | None:
+        await self.ensure_schema()
+        rows = await self._execute(
+            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
+                       max_requests_per_hour, paused, created_at, updated_at
+                FROM {self._t(PAIRINGS)} WHERE patron_npub = $1 AND pairing_id = $2""",
+            [patron_npub, pairing_id],
+        )
+        return _row_to_pairing(rows[0]) if rows else None
+
+    async def get_pairing_by_origin(self, patron_npub: str, origin_mcp: str) -> Pairing | None:
+        await self.ensure_schema()
+        rows = await self._execute(
+            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
+                       max_requests_per_hour, paused, created_at, updated_at
+                FROM {self._t(PAIRINGS)} WHERE patron_npub = $1 AND origin_mcp = $2""",
+            [patron_npub, origin_mcp],
+        )
+        return _row_to_pairing(rows[0]) if rows else None
+
+    async def upsert_pairing(self, row: Pairing) -> Pairing:
+        await self.ensure_schema()
+        await self._execute(
+            f"""INSERT INTO {self._t(PAIRINGS)} (
+                    pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
+                    max_requests_per_hour, paused, created_at, updated_at
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                ON CONFLICT (pairing_id) DO UPDATE SET
+                    origin_mcp = excluded.origin_mcp,
+                    nwc_entry_id = excluded.nwc_entry_id,
+                    max_sats_per_request = excluded.max_sats_per_request,
+                    max_requests_per_hour = excluded.max_requests_per_hour,
+                    paused = excluded.paused,
+                    updated_at = excluded.updated_at""",
+            [
+                row.pairing_id, row.patron_npub, row.origin_mcp, row.nwc_entry_id,
+                row.max_sats_per_request, row.max_requests_per_hour, int(row.paused),
+                row.created_at, row.updated_at,
+            ],
+        )
+        return row
+
+    async def delete_pairing(self, patron_npub: str, pairing_id: str) -> None:
+        await self.ensure_schema()
+        await self._execute(
+            f"DELETE FROM {self._t(PAIRINGS)} WHERE patron_npub = $1 AND pairing_id = $2",
+            [patron_npub, pairing_id],
+        )
+
+    async def list_pairings(
+        self, patron_npub: str, *, limit: int, offset: int
+    ) -> tuple[int, list[Pairing]]:
+        await self.ensure_schema()
+        table = self._t(PAIRINGS)
+        count_rows = await self._execute(
+            f"SELECT COUNT(*) AS n FROM {table} WHERE patron_npub = $1",
+            [patron_npub],
+        )
+        total = int(count_rows[0]["n"]) if count_rows else 0
+        rows = await self._execute(
+            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
+                       max_requests_per_hour, paused, created_at, updated_at
+                FROM {table} WHERE patron_npub = $1
+                ORDER BY origin_mcp, pairing_id LIMIT $2 OFFSET $3""",
+            [patron_npub, limit, offset],
+        )
+        return total, [_row_to_pairing(r) for r in rows]
 
 
 _store: PaymentStore | None = None

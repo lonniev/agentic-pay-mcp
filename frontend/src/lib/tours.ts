@@ -49,6 +49,14 @@ export function tours(t: Translate = tr): Record<string, Tour> {
       page: "setup",
       steps: [step(t, "setup.guide"), step(t, "setup.ping", { side: "top" })],
     },
+    nwc: {
+      page: "nwc",
+      steps: [step(t, "nwc.table", { side: "top" })],
+    },
+    pairings: {
+      page: "pairings",
+      steps: [step(t, "pairings.form"), step(t, "pairings.table", { side: "top" })],
+    },
     policy: {
       page: "policy",
       steps: [step(t, "policy.caps"), step(t, "policy.pause", { side: "top" })],
@@ -67,5 +75,7 @@ export const TOUR_PAGES = [
   "pending",
   "receipts",
   "setup",
+  "nwc",
+  "pairings",
   "policy",
 ] as const;

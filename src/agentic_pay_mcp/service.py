@@ -14,6 +14,7 @@ from typing import Any
 from agentic_pay_mcp.courier import CourierTransport
 from agentic_pay_mcp.errors import PaymentError
 from agentic_pay_mcp.invoice import decode_invoice
+from agentic_pay_mcp.pairings import resolve_request_policy
 from agentic_pay_mcp.policy import HOUR_SECONDS, enforce_spend_policy, validate_policy_values
 from agentic_pay_mcp.protocol import (
     PaymentApprovalRequest,
@@ -60,8 +61,8 @@ async def request_payment(
     if existing is not None:
         return await _existing_request_result(store, existing)
 
-    policy = await load_policy(store, patron, now=clock)
-    recent = await store.count_requests_since(patron, clock - HOUR_SECONDS)
+    policy, origin_scope = await resolve_request_policy(store, patron, origin, now=clock)
+    recent = await store.count_requests_since(patron, clock - HOUR_SECONDS, origin_mcp=origin_scope)
     enforce_spend_policy(policy, amount_sats=decoded.amount_sats, requests_in_last_hour=recent)
 
     request_id = str(uuid.uuid4())

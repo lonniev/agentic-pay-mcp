@@ -20,6 +20,14 @@ EXPECTED_DOMAIN_TOOLS = {
     "agentic_pay_get_policy",
     "agentic_pay_set_policy",
     "agentic_pay_test_watch_ping",
+    "agentic_pay_sync_nwc_entries",
+    "agentic_pay_list_nwc_entries",
+    "agentic_pay_rename_nwc_entry",
+    "agentic_pay_remove_nwc_entry",
+    "agentic_pay_list_pairings",
+    "agentic_pay_save_pairing",
+    "agentic_pay_remove_pairing",
+    "agentic_pay_set_pairing_policy",
 }
 
 
