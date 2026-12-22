@@ -1,3 +1,143 @@
 # agentic-pay-mcp
 
-Stateless Lightning payment-approval broker MCP and Cloudflare Pages frontend (`agentic-pay.tollbooth-dpyc.com`).
+Stateless, zero-custody Lightning payment-approval broker. An agent presents a
+BOLT11 invoice; this operator decodes it on the server, asks the patron to
+approve through Secure Courier (Tollbooth Watch), and records a receipt only
+when `sha256(preimage)` equals the invoice payment hash.
+
+The broker never stores NWC URIs, wallet secrets, or private keys. Paying
+happens in the patron's own wallet.
+
+Standard DPYC tools (balance, purchase, Secure Courier, Oracle, pricing,
+constraints) come from `register_standard_tools` in the
+[tollbooth-dpyc](https://github.com/lonniev/tollbooth-dpyc) wheel. Domain tools
+are listed below. The payment-approval wire format is specified in
+[`docs/payment-approval-protocol.md`](docs/payment-approval-protocol.md).
+
+The browser UI (`frontend/` on Cloudflare Pages at
+https://agentic-pay.tollbooth-dpyc.com) follows in a later pull request against
+these tool contracts.
+
+## Pricing
+
+This is a monetized Tollbooth DPYC service. Patrons pre-fund a satoshi balance
+identified by a Nostr `npub`. Each tool call debits credits at a price the
+operator sets in Pricing Studio. Categories below are the default pricing
+hints; live prices live in Neon.
+
+| MCP tool | Category | Role |
+|---|---|---|
+| `agentic_pay_request_payment` | write | Decode BOLT11, enforce policy, dispatch `payment_approval` |
+| `agentic_pay_submit_manual_preimage` | write | Settle a pending request after QR payment |
+| `agentic_pay_cancel_request` | write | Cancel a pending request |
+| `agentic_pay_set_policy` | write | Caps and the Watch pause switch |
+| `agentic_pay_check_payment_status` | free | Collect the signed Watch reply |
+| `agentic_pay_list_receipts` | free | Paginated history (`total` + `rows`) |
+| `agentic_pay_list_pending_requests` | free | Open invoices for QR / `payLink` |
+| `agentic_pay_get_policy` | free | Read caps and pause |
+| `agentic_pay_test_watch_ping` | free | Non-spending `dry_run` Courier ping |
+| `agentic_pay_check_balance` | free | Credit balance |
+| `agentic_pay_purchase_credits` | free | Buy credits via Lightning |
+| `agentic_pay_check_payment` | free | Check a Tollbooth credit invoice |
+
+Use `agentic_pay_check_price` to preview a fare. Status, policy, receipt reads,
+and the Setup ping follow Tollbooth's free-tool convention so a patron can
+watch a request without paying twice for the answer.
+
+## Payment approval
+
+1. The patron proves their npub (`agentic_pay_request_npub_proof` /
+   `agentic_pay_receive_npub_proof`).
+2. An agent calls `agentic_pay_request_payment(bolt11, ...)`.
+3. The broker decodes the invoice with `tollbooth.bolt11.decode`, enforces
+   `paused` / `max_sats_per_request` / `max_requests_per_hour`, and refuses a
+   second Courier send for the same `(patron_npub, payment_hash)`.
+4. Watch receives a kind-1059 gift wrap tagged `["t", "dpyc-approval"]` whose
+   payload `kind` is `payment_approval`.
+5. `agentic_pay_check_payment_status` collects the signed reply. An
+   `approved` decision is recorded only when the preimage hashes to the
+   stored payment hash.
+6. If the patron paid by QR instead, `agentic_pay_submit_manual_preimage`
+   performs the same hash check.
+
+Default policy: `max_sats_per_request=100000`, `max_requests_per_hour=30`,
+`paused=false`.
+
+## Persistence
+
+| Backend | When |
+|---|---|
+| Neon Postgres | `DATABASE_URL` or `NEON_DATABASE_URL` is set |
+| SQLite | otherwise (`AGENTIC_PAY_SQLITE`, default `agentic-pay.sqlite3`) |
+| In-memory | tests (`MemoryStore`) |
+
+Tables: `agentic_pay_requests`, `agentic_pay_receipts`, `agentic_pay_policies`.
+Unique constraint: `(patron_npub, payment_hash)`. No wallet-secret columns.
+
+## Quick Start
+
+### Local development
+
+```bash
+git clone https://github.com/lonniev/agentic-pay-mcp.git
+cd agentic-pay-mcp
+pip install -e ".[dev]"
+python -m agentic_pay_mcp.server
+```
+
+This serves over STDIO. Paid tools are gated exactly as in production, and the
+patron's npub is proven by the HTTP connection (a NIP-98 signed request or an
+OAuth holder bearer), so over STDIO a paid tool is refused. Exercise paid
+tools against a deployed instance.
+
+### Deploy on Prefect Horizon
+
+1. Push to GitHub
+2. Connect the repo on Prefect Horizon
+3. Set `TOLLBOOTH_NOSTR_OPERATOR_NSEC`
+
+Horizon reads the entrypoint from [`fastmcp.json`](fastmcp.json). The Neon
+database URL arrives from the Authority over Nostr. Domain tables are created
+on first use when `DATABASE_URL` or `NEON_DATABASE_URL` is present; otherwise
+the process uses SQLite.
+
+### Run tests
+
+```bash
+pip install -e ".[dev]"
+ruff check .
+pytest -v
+fastmcp inspect src/agentic_pay_mcp/server.py:mcp
+```
+
+## Tool Reference
+
+| MCP tool name | Cost | Description |
+|---|---|---|
+| `agentic_pay_request_payment` | write | Decode a BOLT11 invoice and ask the patron to approve |
+| `agentic_pay_check_payment_status` | free | Collect the signed Courier response |
+| `agentic_pay_list_receipts` | free | Paginated request and receipt history |
+| `agentic_pay_list_pending_requests` | free | Active pending requests with bolt11 |
+| `agentic_pay_submit_manual_preimage` | write | Settle a pending request with a preimage |
+| `agentic_pay_cancel_request` | write | Cancel a pending request |
+| `agentic_pay_get_policy` | free | Read caps and pause |
+| `agentic_pay_set_policy` | write | Set caps and the Watch kill switch |
+| `agentic_pay_test_watch_ping` | free | Non-spending Watch reachability ping |
+| `agentic_pay_check_balance` | free | Check credit balance |
+| `agentic_pay_purchase_credits` | free | Buy credits via Lightning |
+| `agentic_pay_check_payment` | free | Check invoice status |
+| `agentic_pay_oracle_how_to_join` | free | DPYC onboarding instructions |
+
+The rest of the standard catalog (`agentic_pay_request_npub_proof`, Secure
+Courier, pricing, coupons) comes from `register_standard_tools()`.
+
+<!-- dpyc-family -->
+## Part of Tollbooth DPYC™
+
+This service is one of the Tollbooth DPYC™ family of MCP servers.
+Browse them all in the [MCP catalog](https://cafe.tollbooth-dpyc.com/collections/mcps).
+The [DPYC Oracle](https://dpyc-oracle.fastmcp.app/mcp) lists the live network with its free `list_services` tool.
+
+## License
+
+Apache-2.0
