@@ -140,8 +140,8 @@ async def get_courier(runtime: Any) -> CourierTransport:
 def _greeting(request: PaymentApprovalRequest) -> str:
     if request.dry_run:
         return (
-            "Agentic Pay ping for the Pricing Studio Watch app (dry run). This request does not spend sats. "
-            "Reply to confirm the Pricing Studio Watch app can see payment approvals."
+            "Agentic Pay ping for Pricing Studio on iPad and the Pricing Studio Watch app (dry run). This request does not spend sats. "
+            "Reply to confirm Pricing Studio on iPad or the Pricing Studio Watch app can see payment approvals."
         )
     return (
         f"Agentic Pay asks you to approve {request.amount_sats} sats. "

@@ -1,4 +1,4 @@
-- Payment-approval copy now names the Pricing Studio Watch app, and the
-  iPadOS app is named Pricing Studio on iPad, so a reader can tell the two
-  apart. Tool names, UUIDs, and the payment-approval wire format are
-  unchanged.
+- Payment-approval copy names Pricing Studio on iPad and the Pricing Studio
+  Watch app, because a Secure Courier approval can be handled on either.
+  The pause switch is described as the service policy. Tool names, UUIDs,
+  and the payment-approval wire format are unchanged.
