@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { tourTarget, useTour } from "@tollbooth-dpyc/web/react";
-import { listAllNwcEntries, savePairing, testWatchPing, type NwcEntryRow } from "../lib/mcp.ts";
+import { readNwcEntryChoices, savePairing, testWatchPing, type NwcEntryRow } from "../lib/mcp.ts";
 import { useT } from "../i18n/index.ts";
 
 const STEPS = ["credits", "watch", "nwc", "pair"] as const;
@@ -19,9 +19,9 @@ export default function Setup() {
 
   const loadEntries = useCallback(async () => {
     try {
-      const listed = await listAllNwcEntries();
-      setEntries(listed.rows);
-      setEntryId((current) => current || listed.rows[0]?.id || "");
+      const choices = await readNwcEntryChoices();
+      setEntries(choices);
+      setEntryId((current) => current || choices[0]?.id || "");
     } catch (e) {
       setError((e as Error).message);
     }

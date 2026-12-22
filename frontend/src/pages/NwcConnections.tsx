@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PageControls, RefreshButton, TableShell, tourTarget, useTour } from "@tollbooth-dpyc/web/react";
-import { listAllNwcEntries, removeNwcEntry, renameNwcEntry, type NwcEntryRow } from "../lib/mcp.ts";
+import { listNwcEntries, removeNwcEntry, renameNwcEntry, type NwcEntryRow } from "../lib/mcp.ts";
 import { useT } from "../i18n/index.ts";
 
 const PAGE = 20;
@@ -9,6 +9,7 @@ export default function NwcConnections() {
   useTour("nwc");
   const t = useT();
   const [rows, setRows] = useState<NwcEntryRow[]>([]);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState(0);
@@ -20,20 +21,23 @@ export default function NwcConnections() {
     setBusy(true);
     setError("");
     try {
-      const listed = await listAllNwcEntries();
+      const listed = await listNwcEntries(PAGE, page * PAGE);
+      if (!listed.rows.length && listed.total > 0 && page > 0) {
+        setPage(page - 1);
+        return;
+      }
       setRows(listed.rows);
+      setTotal(listed.total);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     void load();
   }, [load]);
-
-  const pageRows = useMemo(() => rows.slice(page * PAGE, page * PAGE + PAGE), [rows, page]);
 
   async function saveRename(entry: NwcEntryRow) {
     setBusy(true);
@@ -75,7 +79,7 @@ export default function NwcConnections() {
         <RefreshButton onRefresh={load} busy={busy} label={t("nwc.refresh")} classNames={{ root: "chip" }} />
       </div>
       {error && <p className="text-sm text-[var(--tb-err-ink)]">{error}</p>}
-      {pageRows.length ? (
+      {rows.length ? (
         <>
           <div {...tourTarget("nwc.table")}>
             <TableShell classNames={{ root: "overflow-x-auto", table: "w-full min-w-[36rem] text-left text-sm" }}>
@@ -87,7 +91,7 @@ export default function NwcConnections() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--tb-line)]">
-                {pageRows.map((row) => (
+                {rows.map((row) => (
                   <tr key={row.id}>
                     <td className="py-2 pr-3">
                       {editing === row.id ? (
@@ -141,7 +145,7 @@ export default function NwcConnections() {
           <PageControls
             page={page}
             pageSize={PAGE}
-            total={rows.length}
+            total={total}
             onPage={setPage}
             hideSinglePage
             classNames={{

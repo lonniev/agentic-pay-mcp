@@ -158,6 +158,9 @@ export interface ListNwcResult {
   offset: number;
   rows: NwcEntryRow[];
   removed_ids: string[];
+  removed_total: number;
+  removed_limit: number;
+  removed_offset: number;
   error?: string;
 }
 
@@ -183,22 +186,24 @@ export interface ListPairingsResult {
   error?: string;
 }
 
-export async function listNwcEntries(limit = 100, offset = 0): Promise<ListNwcResult> {
+export async function listNwcEntries(limit = 20, offset = 0): Promise<ListNwcResult> {
   return refuse(
     await callTool<ListNwcResult>("list_nwc_entries", { limit, offset }),
     "list_nwc_entries",
   );
 }
 
-export async function listAllNwcEntries(): Promise<ListNwcResult> {
-  const first = await listNwcEntries(100, 0);
-  const rows = [...first.rows];
-  while (rows.length < first.total) {
-    const next = await listNwcEntries(100, rows.length);
-    if (!next.rows.length) break;
-    rows.push(...next.rows);
+/** A pairing chooser needs every current NWC entry, so it reads successive pages. */
+export async function readNwcEntryChoices(): Promise<NwcEntryRow[]> {
+  const rows: NwcEntryRow[] = [];
+  let offset = 0;
+  while (true) {
+    const page = await listNwcEntries(100, offset);
+    rows.push(...page.rows);
+    offset += page.rows.length;
+    if (!page.rows.length || rows.length >= page.total) break;
   }
-  return { ...first, rows, total: first.total };
+  return rows;
 }
 
 export async function renameNwcEntry(entryId: string, name: string): Promise<NwcEntryRow & { success: boolean }> {
@@ -215,22 +220,11 @@ export async function removeNwcEntry(entryId: string): Promise<{ success: boolea
   );
 }
 
-export async function listPairings(limit = 100, offset = 0): Promise<ListPairingsResult> {
+export async function listPairings(limit = 20, offset = 0): Promise<ListPairingsResult> {
   return refuse(
     await callTool<ListPairingsResult>("list_pairings", { limit, offset }),
     "list_pairings",
   );
-}
-
-export async function listAllPairings(): Promise<PairingRow[]> {
-  const first = await listPairings(100, 0);
-  const rows = [...first.rows];
-  while (rows.length < first.total) {
-    const next = await listPairings(100, rows.length);
-    if (!next.rows.length) break;
-    rows.push(...next.rows);
-  }
-  return rows;
 }
 
 export async function savePairing(args: {

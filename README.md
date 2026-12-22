@@ -151,7 +151,7 @@ uses `frontend/functions/mcp.js`.
 | `agentic_pay_get_policy` | free | Read caps and pause |
 | `agentic_pay_set_policy` | write | Set caps and the service pause switch |
 | `agentic_pay_sync_nwc_entries` | free | Replace this patron's NWC entry IDs and names |
-| `agentic_pay_list_nwc_entries` | free | Paginated NWC IDs and names, plus frontend-removed IDs |
+| `agentic_pay_list_nwc_entries` | free | Paginated NWC IDs and names, plus a page of frontend-removed IDs |
 | `agentic_pay_rename_nwc_entry` | free | Rename one NWC entry |
 | `agentic_pay_remove_nwc_entry` | free | Remove one NWC entry |
 | `agentic_pay_list_pairings` | free | List MCP and NWC pairings |

@@ -8,24 +8,19 @@ import { tours } from "../lib/tours.ts";
 
 vi.mock("../lib/mcp.ts", () => ({
   testWatchPing: vi.fn(),
-  listAllNwcEntries: vi.fn(),
+  readNwcEntryChoices: vi.fn(),
   savePairing: vi.fn(),
 }));
 
-import { listAllNwcEntries } from "../lib/mcp.ts";
+import { readNwcEntryChoices } from "../lib/mcp.ts";
 
 await registerAgenticPay();
 
 describe("Setup", () => {
   it("walks a signed-in patron through the wizard and ends on pairings", async () => {
-    vi.mocked(listAllNwcEntries).mockResolvedValue({
-      success: true,
-      total: 1,
-      limit: 100,
-      offset: 0,
-      rows: [{ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Agent wallet", updated_at: 1 }],
-      removed_ids: [],
-    });
+    vi.mocked(readNwcEntryChoices).mockResolvedValue([
+      { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Agent wallet", updated_at: 1 },
+    ]);
     render(
       <MemoryRouter>
         <TourProvider tours={tours()}>

@@ -453,6 +453,10 @@ async def test_watch_ping(
 @runtime.paid_tool(SYNC_NWC_ENTRIES_UUID)
 async def sync_nwc_entries(
     entries: list[dict[str, Any]],
+    limit: int = 20,
+    offset: int = 0,
+    removed_limit: int = 20,
+    removed_offset: int = 0,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Replace this patron's saved NWC entry IDs and names.
@@ -460,13 +464,26 @@ async def sync_nwc_entries(
     Pricing Studio on iPhone or iPad calls this after an add, rename,
     replacement, or removal. Each item is ``{"id": UUID, "name": ...}``.
     Connection strings are refused. IDs removed on the Agentic Pay frontend
-    stay removed until an upload omits them.
+    stay removed until an upload omits them. The response is the same
+    paginated list contract as ``agentic_pay_list_nwc_entries``.
 
     Args:
         entries: The full set of this patron's NWC entry IDs and names.
+        limit: Page size for saved entries (1-100, default 20).
+        offset: Saved entries to skip.
+        removed_limit: Page size for removed IDs (1-100, default 20).
+        removed_offset: Removed IDs to skip.
     """
     store, _courier = await _deps()
-    return await nwc.sync_nwc_entries(store, npub=npub, entries=entries)
+    return await nwc.sync_nwc_entries(
+        store,
+        npub=npub,
+        entries=entries,
+        limit=limit,
+        offset=offset,
+        removed_limit=removed_limit,
+        removed_offset=removed_offset,
+    )
 
 
 @tool
@@ -474,20 +491,32 @@ async def sync_nwc_entries(
 async def list_nwc_entries(
     limit: int = 20,
     offset: int = 0,
+    removed_limit: int = 20,
+    removed_offset: int = 0,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Paginated NWC entry IDs and names for this patron.
 
-    Also returns ``removed_ids`` for entries removed on the Agentic Pay
-    frontend, so Pricing Studio can delete those connections from the iOS
+    Also returns one page of ``removed_ids`` for entries removed on the
+    Agentic Pay frontend, plus ``removed_total``. Pricing Studio pages
+    through that collection to delete those connections from the iOS
     Keychain.
 
     Args:
-        limit: Page size (1-100, default 20).
-        offset: Rows to skip.
+        limit: Page size for saved entries (1-100, default 20).
+        offset: Saved entries to skip.
+        removed_limit: Page size for removed IDs (1-100, default 20).
+        removed_offset: Removed IDs to skip.
     """
     store, _courier = await _deps()
-    return await nwc.list_nwc_entries(store, npub=npub, limit=limit, offset=offset)
+    return await nwc.list_nwc_entries(
+        store,
+        npub=npub,
+        limit=limit,
+        offset=offset,
+        removed_limit=removed_limit,
+        removed_offset=removed_offset,
+    )
 
 
 @tool

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { RefreshButton, tourTarget, useTour } from "@tollbooth-dpyc/web/react";
-import { getPolicy, listAllPairings, setPairingPolicy, setPolicy, type PairingRow } from "../lib/mcp.ts";
+import { PageControls, RefreshButton, tourTarget, useTour } from "@tollbooth-dpyc/web/react";
+import { getPolicy, listPairings, setPairingPolicy, setPolicy, type PairingRow } from "../lib/mcp.ts";
+
+const PAGE = 20;
 import { useT } from "../i18n/index.ts";
 
 export default function Policy() {
@@ -10,6 +12,8 @@ export default function Policy() {
   const [maxHour, setMaxHour] = useState(30);
   const [paused, setPaused] = useState(false);
   const [pairings, setPairings] = useState<PairingRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
@@ -18,17 +22,18 @@ export default function Policy() {
     setBusy(true);
     setError("");
     try {
-      const [policy, rows] = await Promise.all([getPolicy(), listAllPairings()]);
+      const [policy, listed] = await Promise.all([getPolicy(), listPairings(PAGE, page * PAGE)]);
       setMaxSats(policy.max_sats_per_request);
       setMaxHour(policy.max_requests_per_hour);
       setPaused(policy.paused);
-      setPairings(rows);
+      setPairings(listed.rows);
+      setTotal(listed.total);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     void load();
@@ -178,6 +183,18 @@ export default function Policy() {
           </button>
         </form>
       ))}
+      <PageControls
+        page={page}
+        pageSize={PAGE}
+        total={total}
+        onPage={setPage}
+        hideSinglePage
+        classNames={{
+          root: "flex flex-wrap items-center justify-between gap-2 text-sm",
+          chip: "chip",
+          label: "text-[var(--tb-muted)]",
+        }}
+      />
       {saved && <p className="text-sm text-[var(--tb-ok)]">{saved}</p>}
       {error && <p className="text-sm text-[var(--tb-err-ink)]">{error}</p>}
     </div>

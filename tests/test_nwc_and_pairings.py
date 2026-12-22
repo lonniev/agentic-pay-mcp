@@ -145,6 +145,30 @@ async def test_rename_keeps_the_id(store, patron):
     assert renamed["name"] == "New name"
 
 
+async def test_removed_ids_are_paginated(store, patron):
+    _key, npub = patron
+    entries = [{"id": str(uuid.uuid4()), "name": f"Wallet {i}"} for i in range(3)]
+    await nwc.sync_nwc_entries(store, npub=npub, entries=entries)
+    for item in entries:
+        await nwc.remove_nwc_entry(store, npub=npub, entry_id=item["id"])
+    first = await nwc.list_nwc_entries(store, npub=npub, removed_limit=2, removed_offset=0)
+    assert first["removed_total"] == 3
+    assert len(first["removed_ids"]) == 2
+    second = await nwc.list_nwc_entries(store, npub=npub, removed_limit=2, removed_offset=2)
+    assert len(second["removed_ids"]) == 1
+    assert set(first["removed_ids"]).isdisjoint(second["removed_ids"])
+
+
+async def test_sync_returns_a_paginated_list(store, patron):
+    _key, npub = patron
+    entries = [{"id": str(uuid.uuid4()), "name": f"Wallet {i}"} for i in range(5)]
+    synced = await nwc.sync_nwc_entries(store, npub=npub, entries=entries, limit=2, offset=0)
+    assert synced["total"] == 5
+    assert synced["limit"] == 2
+    assert len(synced["rows"]) == 2
+    assert "removed_total" in synced
+
+
 async def test_list_nwc_entries_paginates(store, patron):
     _key, npub = patron
     entries = [{"id": str(uuid.uuid4()), "name": f"Wallet {i}"} for i in range(5)]

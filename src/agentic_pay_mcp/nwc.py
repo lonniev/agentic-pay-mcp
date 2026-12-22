@@ -85,6 +85,10 @@ async def sync_nwc_entries(
     *,
     npub: str,
     entries: Any,
+    limit: int = 20,
+    offset: int = 0,
+    removed_limit: int = 20,
+    removed_offset: int = 0,
     now: int | None = None,
 ) -> dict[str, Any]:
     """Replace the patron's saved NWC set from a Pricing Studio upload.
@@ -109,7 +113,14 @@ async def sync_nwc_entries(
         if entry_id not in still_removed
     ]
     await store.replace_nwc_entries(patron, kept)
-    return await list_nwc_entries(store, npub=patron, limit=MAX_PAGE, offset=0)
+    return await list_nwc_entries(
+        store,
+        npub=patron,
+        limit=limit,
+        offset=offset,
+        removed_limit=removed_limit,
+        removed_offset=removed_offset,
+    )
 
 
 async def list_nwc_entries(
@@ -118,18 +129,25 @@ async def list_nwc_entries(
     npub: str,
     limit: int = 20,
     offset: int = 0,
+    removed_limit: int = 20,
+    removed_offset: int = 0,
 ) -> dict[str, Any]:
     patron = require_npub(npub)
     limit, offset = _page_bounds(limit, offset)
+    removed_limit, removed_offset = _page_bounds(removed_limit, removed_offset)
     total, rows = await store.list_nwc_entries(patron, limit=limit, offset=offset)
     removed = await store.list_nwc_removed(patron)
+    removed_page = removed[removed_offset : removed_offset + removed_limit]
     return {
         "success": True,
         "total": total,
         "limit": limit,
         "offset": offset,
         "rows": [row.to_dict() for row in rows],
-        "removed_ids": removed,
+        "removed_ids": removed_page,
+        "removed_total": len(removed),
+        "removed_limit": removed_limit,
+        "removed_offset": removed_offset,
     }
 
 
@@ -175,5 +193,4 @@ async def remove_nwc_entry(
         "success": True,
         "id": wanted,
         "removed": True,
-        "removed_ids": await store.list_nwc_removed(patron),
     }

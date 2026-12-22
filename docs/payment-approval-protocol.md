@@ -192,8 +192,8 @@ by any other key is rejected.
 | `agentic_pay_submit_manual_preimage` | Patron settles from the frontend after paying by QR. |
 | `agentic_pay_cancel_request` | Cancel a pending request. |
 | `agentic_pay_get_policy` / `agentic_pay_set_policy` | Patron-level caps and the service pause switch. |
-| `agentic_pay_sync_nwc_entries` | Replace this patron's NWC entry IDs and names. |
-| `agentic_pay_list_nwc_entries` | Paginated NWC IDs and names, plus IDs removed on the frontend. |
+| `agentic_pay_sync_nwc_entries` | Replace this patron's NWC entry IDs and names. The response is a paginated list. |
+| `agentic_pay_list_nwc_entries` | Paginated NWC IDs and names, plus a page of IDs removed on the frontend. |
 | `agentic_pay_rename_nwc_entry` / `agentic_pay_remove_nwc_entry` | Frontend rename and remove. There is no frontend create tool. |
 | `agentic_pay_list_pairings` / `agentic_pay_save_pairing` / `agentic_pay_remove_pairing` | Pair one Tollbooth DPYC MCP with one NWC entry. |
 | `agentic_pay_set_pairing_policy` | Caps and pause for one pairing. |

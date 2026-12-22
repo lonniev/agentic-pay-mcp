@@ -6,7 +6,7 @@ vi.mock("@tollbooth-dpyc/web", async () => {
 });
 
 import { callTool } from "@tollbooth-dpyc/web";
-import { listPendingRequests, listReceipts, setPolicy } from "./mcp.ts";
+import { listNwcEntries, listPairings, listPendingRequests, listReceipts, setPolicy } from "./mcp.ts";
 
 const mocked = vi.mocked(callTool);
 
@@ -19,6 +19,25 @@ describe("mcp client", () => {
     mocked.mockResolvedValue({ success: true, rows: [], total: 0 });
     await expect(listPendingRequests()).resolves.toEqual({ success: true, rows: [], total: 0 });
     expect(mocked).toHaveBeenCalledWith("list_pending_requests");
+  });
+
+  it("pages NWC entries and pairings with limit and offset", async () => {
+    mocked.mockResolvedValue({
+      success: true,
+      total: 0,
+      limit: 20,
+      offset: 20,
+      rows: [],
+      removed_ids: [],
+      removed_total: 0,
+      removed_limit: 20,
+      removed_offset: 0,
+    });
+    await listNwcEntries(20, 20);
+    expect(mocked).toHaveBeenCalledWith("list_nwc_entries", { limit: 20, offset: 20 });
+    mocked.mockResolvedValue({ success: true, total: 0, limit: 20, offset: 40, rows: [] });
+    await listPairings(20, 40);
+    expect(mocked).toHaveBeenCalledWith("list_pairings", { limit: 20, offset: 40 });
   });
 
   it("pages receipts with limit and offset", async () => {

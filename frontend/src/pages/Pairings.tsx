@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { PageControls, RefreshButton, TableShell, tourTarget, useTour } from "@tollbooth-dpyc/web/react";
 import {
-  listAllNwcEntries,
-  listAllPairings,
+  listPairings,
+  readNwcEntryChoices,
   removePairing,
   savePairing,
   type NwcEntryRow,
@@ -17,6 +17,7 @@ export default function Pairings() {
   useTour("pairings");
   const t = useT();
   const [rows, setRows] = useState<PairingRow[]>([]);
+  const [total, setTotal] = useState(0);
   const [entries, setEntries] = useState<NwcEntryRow[]>([]);
   const [origin, setOrigin] = useState("");
   const [entryId, setEntryId] = useState("");
@@ -28,22 +29,25 @@ export default function Pairings() {
     setBusy(true);
     setError("");
     try {
-      const [pairings, nwc] = await Promise.all([listAllPairings(), listAllNwcEntries()]);
-      setRows(pairings);
-      setEntries(nwc.rows);
-      setEntryId((current) => current || nwc.rows[0]?.id || "");
+      const [pairings, choices] = await Promise.all([listPairings(PAGE, page * PAGE), readNwcEntryChoices()]);
+      if (!pairings.rows.length && pairings.total > 0 && page > 0) {
+        setPage(page - 1);
+        return;
+      }
+      setRows(pairings.rows);
+      setTotal(pairings.total);
+      setEntries(choices);
+      setEntryId((current) => current || choices[0]?.id || "");
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     void load();
   }, [load]);
-
-  const pageRows = useMemo(() => rows.slice(page * PAGE, page * PAGE + PAGE), [rows, page]);
 
   async function create() {
     setBusy(true);
@@ -108,7 +112,7 @@ export default function Pairings() {
         </button>
       </form>
       {error && <p className="text-sm text-[var(--tb-err-ink)]">{error}</p>}
-      {pageRows.length ? (
+      {rows.length ? (
         <>
           <div {...tourTarget("pairings.table")}>
             <TableShell classNames={{ root: "overflow-x-auto", table: "w-full min-w-[40rem] text-left text-sm" }}>
@@ -121,7 +125,7 @@ export default function Pairings() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--tb-line)]">
-                {pageRows.map((row) => (
+                {rows.map((row) => (
                   <tr key={row.pairing_id}>
                     <td className="py-2 pr-3">{row.origin_mcp}</td>
                     <td className="py-2 pr-3">
@@ -153,7 +157,7 @@ export default function Pairings() {
           <PageControls
             page={page}
             pageSize={PAGE}
-            total={rows.length}
+            total={total}
             onPage={setPage}
             hideSinglePage
             classNames={{
