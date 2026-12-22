@@ -87,13 +87,13 @@ function GuideStep({
   t: ReturnType<typeof useT>;
 }) {
   return (
-    <li className="card grid gap-3 p-4 sm:grid-cols-[2.5rem_2.5rem_minmax(0,1fr)] sm:items-start">
-      <span className="text-lg font-semibold text-[var(--tb-accent)]">{n}</span>
-      <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--tb-surface-2)] text-[var(--tb-accent)]">
+    <li className="card grid grid-cols-[auto_auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 p-4">
+      <span className="flex h-10 shrink-0 items-center text-lg font-semibold text-[var(--tb-accent)]">{n}</span>
+      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--tb-surface-2)] text-[var(--tb-accent)]">
         <Icon size={20} aria-hidden />
       </span>
-      <div>
-        <h3 className="font-medium">{t(`guide.step.${id}.title` as MessageKey)}</h3>
+      <div className="min-w-0">
+        <h3 className="flex min-h-10 items-center font-medium leading-snug">{t(`guide.step.${id}.title` as MessageKey)}</h3>
         <p className="mt-1 text-sm leading-relaxed text-[var(--tb-muted)]">{t(`guide.step.${id}.says` as MessageKey)}</p>
       </div>
     </li>

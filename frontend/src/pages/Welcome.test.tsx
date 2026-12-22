@@ -46,6 +46,9 @@ describe("public pages", () => {
     expect(headings).toEqual(titles);
     expect(screen.getByText("Prepare and test paying for tranches by hand")).toBeInTheDocument();
     expect(screen.getByText("Set up payment by your agent")).toBeInTheDocument();
+    const firstCard = screen.getByRole("heading", { level: 3, name: titles[0] }).closest("li");
+    expect(firstCard?.className).toContain("grid-cols-[auto_auto_minmax(0,1fr)]");
+    expect(firstCard?.className).not.toContain("sm:grid-cols-");
     expect(screen.getByText(/Pricing Studio on iPhone or iPad/)).toBeInTheDocument();
     expect(screen.queryByText(/Pricing Studio on iPad approves/i)).not.toBeInTheDocument();
   });
