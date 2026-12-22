@@ -20,7 +20,7 @@ describe("Setup", () => {
     );
     expect(screen.getByRole("heading", { name: "Setup" })).toBeInTheDocument();
     expect(screen.getByText(/never stores a wallet secret/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Test Pricing Studio ping" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Test the Pricing Studio Watch app ping" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "2. Pricing Studio on iPhone & Apple Watch" })).toBeInTheDocument();
   });
 });

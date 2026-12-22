@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://agentic-pay.tollbooth-dpyc.com/</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/welcome</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/signin</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/guide</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/terminology</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/sources</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/prices</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/pending</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/receipts</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/setup</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/policy</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/wallet</loc></url>
+  <url><loc>https://agentic-pay.tollbooth-dpyc.com/profile</loc></url>
 </urlset>

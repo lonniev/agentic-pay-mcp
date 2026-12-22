@@ -2,6 +2,7 @@
 @import "@tollbooth-dpyc/web/theme.css";
 @import "@tollbooth-dpyc/web/wallet.css";
 @import "@tollbooth-dpyc/web/tour.css";
+@import "@tollbooth-dpyc/web/price-sheet.css";
 @source "../node_modules/@tollbooth-dpyc/web/dist";
 
 @custom-variant dark (&:where(.dark, .dark *));
