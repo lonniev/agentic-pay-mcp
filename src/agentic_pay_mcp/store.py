@@ -1,8 +1,8 @@
 """Persistence for payment requests, receipts, and patron policy.
 
 Three tables, unique ``(patron_npub, payment_hash)``, and no wallet-secret
-columns. Production uses Neon Postgres through the SDK ``NeonVault`` HTTP
-client. Local development and tests use SQLite or the in-memory store.
+columns. Production uses the operator runtime vault from Authority bootstrap.
+Local development and tests use SQLite or the in-memory store.
 """
 
 from __future__ import annotations
@@ -493,10 +493,14 @@ class SqliteStore:
 class NeonStore:
     """Neon Postgres backend using the SDK vault's SQL-over-HTTP client."""
 
-    def __init__(self, database_url: str) -> None:
-        from tollbooth.vaults import NeonVault
+    def __init__(self, database_url: str = "", *, vault: Any | None = None) -> None:
+        if vault is None:
+            from tollbooth.vaults import NeonVault
 
-        self._vault = NeonVault(database_url=database_url)
+            if not database_url:
+                raise ValueError("NeonStore needs a database URL or an open vault")
+            vault = NeonVault(database_url=database_url)
+        self._vault = vault
         self._schema_done = False
 
     def _t(self, table: str) -> str:
@@ -700,21 +704,31 @@ def configure_store(store: PaymentStore) -> None:
     _store = store
 
 
-async def get_store() -> PaymentStore:
-    """Return the process store: Neon when a URL is set, otherwise SQLite."""
+async def get_store(runtime: Any | None = None) -> PaymentStore:
+    """Return the process store.
+
+    Production operators receive their Neon URL from the Authority during
+    bootstrap, not from ``DATABASE_URL``. When a runtime is given, domain
+    tables live on that vault. Local development without a runtime still
+    uses ``DATABASE_URL`` / ``NEON_DATABASE_URL``, otherwise SQLite.
+    """
     global _store
     if _store is not None:
         await _store.ensure_schema()
         return _store
 
-    url = os.environ.get("DATABASE_URL") or os.environ.get("NEON_DATABASE_URL") or ""
-    if url:
-        _store = NeonStore(url)
+    if runtime is not None:
+        vault = await runtime.vault()
+        _store = NeonStore(vault=vault)
     else:
-        path = os.environ.get("AGENTIC_PAY_SQLITE") or "agentic-pay.sqlite3"
-        if path == "memory":
-            path = ":memory:"
-        _store = SqliteStore(path)
+        url = os.environ.get("DATABASE_URL") or os.environ.get("NEON_DATABASE_URL") or ""
+        if url:
+            _store = NeonStore(url)
+        else:
+            path = os.environ.get("AGENTIC_PAY_SQLITE") or "agentic-pay.sqlite3"
+            if path == "memory":
+                path = ":memory:"
+            _store = SqliteStore(path)
     await _store.ensure_schema()
     return _store
 

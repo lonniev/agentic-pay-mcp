@@ -121,6 +121,7 @@ const words: Translation = {
   "pending.title": "保留中の依頼",
   "pending.intro": "各カードはエージェントが支払いを求めた Lightning 請求です。QR を読むか、ウォレットを開くか、支払い後にプリイメージで確定します。",
   "pending.empty": "待っている請求はありません。エージェントが支払いを依頼すると、ここに現れます。",
+  "pending.loadError": "Agentic Pay は保留中の支払い依頼を読み込めませんでした。再試行するには更新を押してください。",
   "pending.amount": "{{sats}} sats",
   "pending.payee": "受取人",
   "pending.description": "説明",
