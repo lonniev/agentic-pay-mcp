@@ -53,7 +53,7 @@ export const en = {
   "guide.step.receipt.title": "The receipt stays",
   "guide.step.receipt.says": "Paid, denied, expired, failed and cancelled requests land on Receipts, where you can sort, filter and page.",
   "guide.next.title": "Where to go next",
-  "guide.next.says": "Setup walks through credits, the Watch app and the iOS Keychain. Terminology defines the words. Sources lists the operator, the protocol and the apps.",
+  "guide.next.says": "Setup walks through credits, the Pricing Studio Watch app and the iOS Keychain. Terminology defines the words. Sources lists the operator, the protocol and the apps.",
 
   "terminology.title": "Terminology",
   "terminology.intro": "The words this desk uses, for a first Lightning payment from an agent.",
@@ -90,7 +90,7 @@ export const en = {
   "glossary.courier.term": "Secure Courier",
   "glossary.courier.said": "The gift-wrapped Nostr message that carries a payment request to the patron.",
   "glossary.watchApp.term": "Pricing Studio Watch app",
-  "glossary.watchApp.said": "The convenient app for a person to approve an npub grant or an agent payment. It shows the decoded amount, payee and agent note.",
+  "glossary.watchApp.said": "PricingStudio Watch is an application that people may use to conveniently approve npub grants and agent's wallet payments. It shows the decoded amount, payee and agent note.",
   "glossary.qr.term": "QR",
   "glossary.qr.said": "The invoice drawn as a code on Pending, so another phone can pay it.",
   "glossary.zeroCustody.term": "Zero custody",
@@ -122,7 +122,7 @@ export const en = {
   "sources.source.name": "Source repository",
   "sources.source.says": "The broker, the protocol notes and this frontend.",
   "sources.watch.name": "Pricing Studio Watch app",
-  "sources.watch.says": "The app a person uses to approve npub grants and agent or wallet payments. Pricing Studio on iPad is a separate app for operator pricing.",
+  "sources.watch.says": "PricingStudio Watch is an application that people may use to conveniently approve npub grants and agent's wallet payments.",
   "sources.prices": "See the live price sheet",
 
   "wallet.title": "Tollbooth wallet",

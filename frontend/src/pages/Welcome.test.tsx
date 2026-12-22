@@ -43,6 +43,7 @@ describe("public pages", () => {
     unmount();
     show(<Sources />);
     expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument();
-    expect(screen.getByText(/Pricing Studio on iPad is a separate app for operator pricing/i)).toBeInTheDocument();
+    expect(screen.getByText(/PricingStudio Watch is an application that people may use to conveniently approve npub grants and agent's wallet payments/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Pricing Studio on iPad/i)).not.toBeInTheDocument();
   });
 });
