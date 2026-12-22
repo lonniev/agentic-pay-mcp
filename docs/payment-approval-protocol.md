@@ -13,14 +13,15 @@ second schema.
 
 Existing Secure Courier traffic uses `kind: "approval"` for Allow Access
 challenges (`request_npub_proof`, peer grants, statement signatures). Pricing
-Studio, Tollbooth Watch, and `courier-web` already treat that kind as a yes/no
-identity challenge.
+Studio, the Pricing Studio Watch app, and `courier-web` already treat that
+kind as a yes/no identity challenge.
 
-Payment approval is a different human action: the patron (or Watch, holding
-the patron's wallet) must see the decoded invoice, optionally pay it, and
-return a preimage. Reusing `approval` would force those stable clients to
-branch on extra fields. The dedicated kind **`payment_approval`** keeps that
-path separate. Watch still **notifies** on the same gift-wrap tag.
+Payment approval is a different human action: the patron (or the Pricing
+Studio Watch app, holding the patron's wallet) must see the decoded invoice,
+optionally pay it, and return a preimage. Reusing `approval` would force
+those stable clients to branch on extra fields. The dedicated kind
+**`payment_approval`** keeps that path separate. The Pricing Studio Watch
+app still **notifies** on the same gift-wrap tag.
 
 ## Envelope
 
@@ -38,7 +39,7 @@ The kind-1059 wrap carries the public tag:
 ["t", "dpyc-approval"]
 ```
 
-Tollbooth Watch already subscribes
+The Pricing Studio Watch app already subscribes
 
 ```
 {kinds: [1059], "#p": [<patron pubkeys>], "#t": ["dpyc-approval"]}
@@ -46,7 +47,8 @@ Tollbooth Watch already subscribes
 
 so a payment request lights the same notification path as an Allow Access
 challenge, without decrypting the wrap. The inner JSON `kind` field is what
-tells Watch this is a payment, not an identity approval.
+tells the Pricing Studio Watch app this is a payment, not an identity
+approval.
 
 Dispatch and collection reuse `tollbooth-dpyc` Secure Courier helpers:
 `NostrCredentialExchange.send_dm(..., outer_tags=[["t", "dpyc-approval"]])`
@@ -80,7 +82,7 @@ The broker sends this JSON as the kind-14 content:
 | `kind` | string | Always `"payment_approval"`. |
 | `version` | int | Schema version. This document is version `1`. |
 | `request_id` | string | Broker-minted UUID. The response must echo it. |
-| `dry_run` | bool | `true` for a Setup ping that must not spend. Watch shows the ping and replies without paying. |
+| `dry_run` | bool | `true` for a Setup ping that must not spend. The Pricing Studio Watch app shows the ping and replies without paying. |
 | `bolt11` | string | The invoice the agent presented. Empty on a dry-run ping. |
 | `payment_hash` | string | Server-decoded payment hash. Empty on a dry-run ping. |
 | `amount_sats` | int | Server-decoded amount in whole satoshis. `0` on a dry-run ping. |
@@ -92,12 +94,12 @@ The broker sends this JSON as the kind-14 content:
 | `created_at` | int | Unix seconds when the broker created the request. |
 
 A dry-run ping (`agentic_pay_test_watch_ping`) sets `dry_run: true`, leaves
-`bolt11` and `payment_hash` empty, and sets `amount_sats` to `0`. Watch must
-not pay a dry-run request.
+`bolt11` and `payment_hash` empty, and sets `amount_sats` to `0`. The Pricing
+Studio Watch app must not pay a dry-run request.
 
 ## Signed response payload (`kind: "payment_approval_response"`, `version: 1`)
 
-The patron (or Watch acting for the patron) replies with a gift-wrapped DM
+The patron (or the Pricing Studio Watch app acting for the patron) replies with a gift-wrapped DM
 whose kind-14 content is:
 
 ```json
@@ -155,7 +157,7 @@ by any other key is rejected.
 6. **Zero custody.** The broker never stores NWC URIs, wallet secrets,
    macaroons, or private keys. Tables hold invoice metadata, policy caps, and
    receipts (including the preimage that proves payment). Paying happens in
-   the patron's wallet, on Watch or by QR on the frontend.
+   the patron's wallet, in the Pricing Studio Watch app or by QR on the frontend.
 
 7. **Policy kill switch.** Each patron has `paused`, `max_sats_per_request`,
    and `max_requests_per_hour`. A paused patron cannot open a new spending
@@ -169,7 +171,7 @@ by any other key is rejected.
 | `paid` | Preimage verified; receipt recorded. |
 | `denied` | Patron denied the request. |
 | `expired` | Invoice or request TTL elapsed. |
-| `failed` | Wallet or Watch reported failure, or a claimed approval failed verification. |
+| `failed` | Wallet or the Pricing Studio Watch app reported failure, or a claimed approval failed verification. |
 | `cancelled` | Patron cancelled the pending request from the frontend. |
 
 ## MCP tools
@@ -182,7 +184,7 @@ by any other key is rejected.
 | `agentic_pay_list_pending_requests` | Active pending rows with `bolt11` for `InvoiceQr` / `payLink`. |
 | `agentic_pay_submit_manual_preimage` | Patron settles from the frontend after paying by QR. |
 | `agentic_pay_cancel_request` | Cancel a pending request. |
-| `agentic_pay_get_policy` / `agentic_pay_set_policy` | Caps and the Watch kill switch. |
+| `agentic_pay_get_policy` / `agentic_pay_set_policy` | Caps and the Pricing Studio kill switch. |
 | `agentic_pay_test_watch_ping` | Non-spending `dry_run` Courier ping. |
 
 ## Persistence

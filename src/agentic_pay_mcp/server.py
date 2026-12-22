@@ -44,12 +44,12 @@ mcp = FastMCP(
         "Monetized via Tollbooth DPYC Bitcoin Lightning micropayments.\n\n"
         "## What it does\n"
         "An agent presents a BOLT11 invoice. This broker decodes it on the server, "
-        "asks the patron to approve through Secure Courier (Tollbooth Watch), and "
+        "asks the patron to approve through Secure Courier (Pricing Studio), and "
         "records a receipt only when sha256(preimage) equals the invoice payment hash. "
         "The broker never stores NWC URIs, wallet secrets, or private keys.\n\n"
         "## Tools\n"
         "agentic_pay_request_payment decodes the invoice and asks the patron to approve.\n"
-        "agentic_pay_check_payment_status collects the signed Watch reply.\n"
+        "agentic_pay_check_payment_status collects the signed Pricing Studio reply.\n"
         "agentic_pay_list_pending_requests returns open invoices for QR payment.\n"
         "agentic_pay_submit_manual_preimage settles a request the patron paid by QR.\n"
         "agentic_pay_list_receipts is the paginated history.\n"
@@ -143,15 +143,15 @@ _DOMAIN_TOOLS = [
         category="write",
         title="Set payment policy",
         behavior=WRITES,
-        intent="Set payment-approval caps and the Watch kill switch",
+        intent="Set payment-approval caps and the Pricing Studio kill switch",
     ),
     ToolIdentity(
         tool_id=TEST_WATCH_PING_UUID,
         capability="test_watch_ping",
         category="free",
-        title="Test Watch ping",
+        title="Test Pricing Studio ping",
         behavior=WRITES_REMOTE,
-        intent="Send a non-spending payment_approval ping to Tollbooth Watch",
+        intent="Send a non-spending payment_approval ping to the Pricing Studio Watch app",
     ),
 ]
 
@@ -228,7 +228,7 @@ async def request_payment(
     Args:
         bolt11: Lightning invoice the patron is asked to pay.
         origin_mcp: Optional name of the MCP that asked for payment.
-        agent_note: Optional note shown to the patron on Watch.
+        agent_note: Optional note shown to the patron in the Pricing Studio Watch app.
     """
     store, courier = await _deps()
     return await service.request_payment(
@@ -344,7 +344,7 @@ async def set_policy(
     paused: bool,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Set payment-approval caps and the Watch kill switch.
+    """Set payment-approval caps and the Pricing Studio kill switch.
 
     Args:
         max_sats_per_request: Maximum decoded invoice amount this patron will consider.
@@ -366,7 +366,7 @@ async def set_policy(
 async def test_watch_ping(
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Send a non-spending payment_approval ping to verify Watch reachability."""
+    """Send a non-spending payment_approval ping to verify Pricing Studio Watch app reachability."""
     store, courier = await _deps()
     return await service.test_watch_ping(store, courier, npub=npub)
 
