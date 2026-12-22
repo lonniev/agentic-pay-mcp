@@ -23,10 +23,15 @@ export default function TutorialSwitch() {
         type="button"
         className="chip mt-3"
         onClick={() => {
+          replay("welcome");
+          replay("guide");
+          replay("terminology");
+          replay("sources");
           replay("pending");
           replay("receipts");
           replay("setup");
           replay("policy");
+          replay("wallet");
           replay("account");
         }}
       >

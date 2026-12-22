@@ -1,9 +1,11 @@
 # agentic-pay-mcp
 
 Stateless, zero-custody Lightning payment-approval broker. An agent presents a
-BOLT11 invoice; this operator decodes it on the server, asks the patron to
-approve through Secure Courier (Pricing Studio), and records a receipt only
-when `sha256(preimage)` equals the invoice payment hash.
+BOLT11 invoice; this operator decodes it on the server and asks the patron to
+approve through Secure Courier. The Pricing Studio Watch app is an application
+that people may use to conveniently approve npub grants and an agent's wallet
+payments. The broker records a receipt only when `sha256(preimage)` equals the
+invoice payment hash.
 
 The broker never stores NWC URIs, wallet secrets, or private keys. Paying
 happens in the patron's own wallet.
@@ -22,7 +24,7 @@ same-origin `/mcp` Pages proxy and uses the `agentic_pay_*` tools below.
 
 This is a monetized Tollbooth DPYC service. Patrons pre-fund a satoshi balance
 identified by a Nostr `npub`. Each tool call debits credits at a price the
-operator sets in Pricing Studio. Categories below are the default pricing
+operator sets in Pricing Studio on iPad. Categories below are the default pricing
 hints; live prices live in Neon.
 
 | MCP tool | Category | Role |
@@ -30,8 +32,8 @@ hints; live prices live in Neon.
 | `agentic_pay_request_payment` | write | Decode BOLT11, enforce policy, dispatch `payment_approval` |
 | `agentic_pay_submit_manual_preimage` | write | Settle a pending request after QR payment |
 | `agentic_pay_cancel_request` | write | Cancel a pending request |
-| `agentic_pay_set_policy` | write | Caps and the Pricing Studio pause switch |
-| `agentic_pay_check_payment_status` | free | Collect the signed Pricing Studio reply |
+| `agentic_pay_set_policy` | write | Caps and the service pause switch |
+| `agentic_pay_check_payment_status` | free | Collect the signed reply from the Pricing Studio Watch app |
 | `agentic_pay_list_receipts` | free | Paginated history (`total` + `rows`) |
 | `agentic_pay_list_pending_requests` | free | Open invoices for QR / `payLink` |
 | `agentic_pay_get_policy` | free | Read caps and pause |
@@ -52,7 +54,7 @@ watch a request without paying twice for the answer.
 3. The broker decodes the invoice with `tollbooth.bolt11.decode`, enforces
    `paused` / `max_sats_per_request` / `max_requests_per_hour`, and refuses a
    second Courier send for the same `(patron_npub, payment_hash)`.
-4. Pricing Studio receives a kind-1059 gift wrap tagged `["t", "dpyc-approval"]` whose
+4. The Pricing Studio Watch app receives a kind-1059 gift wrap tagged `["t", "dpyc-approval"]` whose
    payload `kind` is `payment_approval`.
 5. `agentic_pay_check_payment_status` collects the signed reply. An
    `approved` decision is recorded only when the preimage hashes to the
@@ -135,8 +137,8 @@ uses `frontend/functions/mcp.js`.
 | `agentic_pay_submit_manual_preimage` | write | Settle a pending request with a preimage |
 | `agentic_pay_cancel_request` | write | Cancel a pending request |
 | `agentic_pay_get_policy` | free | Read caps and pause |
-| `agentic_pay_set_policy` | write | Set caps and the Pricing Studio kill switch |
-| `agentic_pay_test_watch_ping` | free | Non-spending Pricing Studio reachability ping |
+| `agentic_pay_set_policy` | write | Set caps and the service pause switch |
+| `agentic_pay_test_watch_ping` | free | Non-spending reachability ping for the Pricing Studio Watch app |
 | `agentic_pay_check_balance` | free | Check credit balance |
 | `agentic_pay_purchase_credits` | free | Buy credits via Lightning |
 | `agentic_pay_check_payment` | free | Check invoice status |

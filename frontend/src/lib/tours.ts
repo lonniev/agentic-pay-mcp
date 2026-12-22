@@ -1,6 +1,6 @@
-/** Tours: the package sign-in and account tours, plus Agentic Pay tabs. */
+/** Tours: the package sign-in, wallet and account tours, plus Agentic Pay pages. */
 
-import { accountTour, signInTour, type Tour, type TourStep } from "@tollbooth-dpyc/web";
+import { accountTour, signInTour, walletTour, type Tour, type TourStep } from "@tollbooth-dpyc/web";
 import { tr, type MessageKey, type Translate } from "../i18n/index.ts";
 
 function step(t: Translate, target: string, extra: Partial<TourStep> = {}): TourStep {
@@ -15,7 +15,24 @@ function step(t: Translate, target: string, extra: Partial<TourStep> = {}): Tour
 export function tours(t: Translate = tr): Record<string, Tour> {
   return {
     signin: signInTour("signin"),
+    wallet: walletTour("wallet"),
     account: accountTour("account", [step(t, "account.tutorial", { side: "top" })]),
+    welcome: {
+      page: "welcome",
+      steps: [step(t, "welcome.door"), step(t, "welcome.read", { side: "top" })],
+    },
+    guide: {
+      page: "guide",
+      steps: [step(t, "guide.steps"), step(t, "guide.next", { side: "top" })],
+    },
+    terminology: {
+      page: "terminology",
+      steps: [step(t, "terminology.search")],
+    },
+    sources: {
+      page: "sources",
+      steps: [step(t, "sources.list")],
+    },
     pending: {
       page: "pending",
       steps: [
@@ -39,4 +56,16 @@ export function tours(t: Translate = tr): Record<string, Tour> {
   };
 }
 
-export const TOUR_PAGES = ["signin", "account", "pending", "receipts", "setup", "policy"] as const;
+export const TOUR_PAGES = [
+  "signin",
+  "wallet",
+  "account",
+  "welcome",
+  "guide",
+  "terminology",
+  "sources",
+  "pending",
+  "receipts",
+  "setup",
+  "policy",
+] as const;
