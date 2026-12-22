@@ -14,9 +14,9 @@ constraints) come from `register_standard_tools` in the
 are listed below. The payment-approval wire format is specified in
 [`docs/payment-approval-protocol.md`](docs/payment-approval-protocol.md).
 
-The browser UI (`frontend/` on Cloudflare Pages at
-https://agentic-pay.tollbooth-dpyc.com) follows in a later pull request against
-these tool contracts.
+The browser UI lives in `frontend/` and is served on Cloudflare Pages at
+https://agentic-pay.tollbooth-dpyc.com. It talks to the operator through the
+same-origin `/mcp` Pages proxy and uses the `agentic_pay_*` tools below.
 
 ## Pricing
 
@@ -109,6 +109,20 @@ ruff check .
 pytest -v
 fastmcp inspect src/agentic_pay_mcp/server.py:mcp
 ```
+
+### Frontend
+
+```bash
+cd frontend
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Local Vite (`npm run dev`) proxies `/mcp` to the Horizon operator. Production
+uses `frontend/functions/mcp.js`.
 
 ## Tool Reference
 

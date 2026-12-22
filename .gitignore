@@ -201,6 +201,11 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 
+# The frontend's installed packages. `npm ci` rebuilds them from the lockfile.
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+
 # Marimo
 marimo/_static/
 marimo/_lsp/
