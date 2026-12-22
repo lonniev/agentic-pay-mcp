@@ -136,6 +136,7 @@ export const en = {
   "pending.title": "Pending requests",
   "pending.intro": "Each card is a Lightning invoice an agent asked you to pay. Scan the QR, open your wallet, or settle with a preimage after you pay.",
   "pending.empty": "No invoices are waiting. When an agent requests payment, it appears here.",
+  "pending.loadError": "Agentic Pay couldn't load your pending payment requests. Press Refresh to try again.",
   "pending.amount": "{{sats}} sats",
   "pending.payee": "Payee",
   "pending.description": "Description",

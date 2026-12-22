@@ -121,6 +121,7 @@ const words: Translation = {
   "pending.title": "Solicitudes pendientes",
   "pending.intro": "Cada tarjeta es una factura Lightning que un agente te pidió pagar. Escanea el QR, abre tu cartera o liquida con un preimage después de pagar.",
   "pending.empty": "No hay facturas en espera. Cuando un agente pida un pago, aparecerá aquí.",
+  "pending.loadError": "Agentic Pay no pudo cargar tus solicitudes de pago pendientes. Pulsa Actualizar para intentarlo de nuevo.",
   "pending.amount": "{{sats}} sats",
   "pending.payee": "Beneficiario",
   "pending.description": "Descripción",

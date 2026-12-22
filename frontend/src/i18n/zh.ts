@@ -121,6 +121,7 @@ const words: Translation = {
   "pending.title": "待处理请求",
   "pending.intro": "每张卡片是代理请你支付的一张闪电网发票。扫描二维码、打开钱包，或在付款后用原像结算。",
   "pending.empty": "目前没有等待中的发票。代理请求付款时，会出现在这里。",
+  "pending.loadError": "Agentic Pay 无法加载你的待处理付款请求。请按刷新重试。",
   "pending.amount": "{{sats}} sats",
   "pending.payee": "收款方",
   "pending.description": "说明",

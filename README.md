@@ -69,8 +69,8 @@ Default policy: `max_sats_per_request=100000`, `max_requests_per_hour=30`,
 
 | Backend | When |
 |---|---|
-| Neon Postgres | `DATABASE_URL` or `NEON_DATABASE_URL` is set |
-| SQLite | otherwise (`AGENTIC_PAY_SQLITE`, default `agentic-pay.sqlite3`) |
+| Neon Postgres | the operator runtime vault from Authority bootstrap; locally, `DATABASE_URL` or `NEON_DATABASE_URL` |
+| SQLite | local development when no runtime vault and no database URL (`AGENTIC_PAY_SQLITE`, default `agentic-pay.sqlite3`) |
 | In-memory | tests (`MemoryStore`) |
 
 Tables: `agentic_pay_requests`, `agentic_pay_receipts`, `agentic_pay_policies`.
@@ -100,8 +100,7 @@ tools against a deployed instance.
 
 Horizon reads the entrypoint from [`fastmcp.json`](fastmcp.json). The Neon
 database URL arrives from the Authority over Nostr. Domain tables are created
-on first use when `DATABASE_URL` or `NEON_DATABASE_URL` is present; otherwise
-the process uses SQLite.
+on first use on that vault. Local development without a vault uses SQLite.
 
 ### Run tests
 

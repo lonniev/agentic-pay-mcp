@@ -198,5 +198,5 @@ Three tables, and no wallet-secret columns:
 - `agentic_pay_policies`
 
 Unique constraint: `(patron_npub, payment_hash)` on requests (and on receipts).
-Production uses Neon Postgres (`DATABASE_URL` or `NEON_DATABASE_URL`). Local
-development and tests use SQLite or an in-memory store.
+Production uses the operator runtime vault that Authority bootstrap provides.
+Local development and tests use SQLite or an in-memory store.

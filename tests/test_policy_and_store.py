@@ -8,7 +8,7 @@ import pytest
 
 from agentic_pay_mcp.errors import PaymentError
 from agentic_pay_mcp.policy import enforce_spend_policy, validate_policy_values
-from agentic_pay_mcp.store import PaymentRequest, SqliteStore, load_policy
+from agentic_pay_mcp.store import NeonStore, PaymentRequest, SqliteStore, get_store, load_policy, reset_store
 from tests.helpers import new_patron
 
 
@@ -114,3 +114,42 @@ async def test_default_policy_is_written_once():
     second = await load_policy(store, npub, now=20)
     assert first.max_sats_per_request == second.max_sats_per_request
     assert second.updated_at == 10
+
+
+class _FakeVault:
+    """Records schema SQL and answers later reads with no rows."""
+
+    def __init__(self) -> None:
+        self.statements: list[str] = []
+
+    def _t(self, table: str) -> str:
+        return f"op_agentic.{table}"
+
+    async def _execute(self, sql: str, params: list | None = None) -> dict:
+        self.statements.append(sql)
+        return {"rows": []}
+
+
+async def test_get_store_uses_the_runtime_vault_when_no_database_url(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("NEON_DATABASE_URL", raising=False)
+    reset_store()
+    vault = _FakeVault()
+
+    class Runtime:
+        async def vault(self):
+            return vault
+
+    store = await get_store(Runtime())
+    assert isinstance(store, NeonStore)
+    assert any("op_agentic.agentic_pay_requests" in sql for sql in vault.statements)
+    reset_store()
+
+
+async def test_neon_store_qualifies_tables_through_the_given_vault():
+    vault = _FakeVault()
+    store = NeonStore(vault=vault)
+    await store.ensure_schema()
+    rows = await store.list_pending("npub1test", now=1)
+    assert rows == []
+    assert any("op_agentic.agentic_pay_requests" in sql for sql in vault.statements)

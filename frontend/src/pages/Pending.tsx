@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatSats } from "@tollbooth-dpyc/web";
 import { InvoiceQr, RefreshButton, tourTarget, useTour } from "@tollbooth-dpyc/web/react";
 import {
@@ -17,24 +17,33 @@ export default function Pending() {
   const t = useT();
   const [rows, setRows] = useState<PaymentRequestRow[]>([]);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const inFlight = useRef<Promise<void> | null>(null);
 
   const load = useCallback(async () => {
-    setBusy(true);
-    setError("");
+    if (inFlight.current) return inFlight.current;
+    const run = (async () => {
+      try {
+        const answer = await listPendingRequests();
+        setRows(answer.rows);
+        await Promise.all(answer.rows.map((row) => checkPaymentStatus(row.request_id).catch(() => undefined)));
+        const again = await listPendingRequests();
+        setRows(again.rows);
+        setError("");
+      } catch {
+        setError(t("pending.loadError"));
+      } finally {
+        setReady(true);
+      }
+    })();
+    inFlight.current = run;
     try {
-      const answer = await listPendingRequests();
-      setRows(answer.rows);
-      await Promise.all(answer.rows.map((row) => checkPaymentStatus(row.request_id).catch(() => undefined)));
-      const again = await listPendingRequests();
-      setRows(again.rows);
-    } catch (e) {
-      setError((e as Error).message);
+      await run;
     } finally {
-      setBusy(false);
+      if (inFlight.current === run) inFlight.current = null;
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void load();
@@ -53,10 +62,11 @@ export default function Pending() {
           <h1 className="text-2xl font-semibold">{t("pending.title")}</h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--tb-muted)]">{t("pending.intro")}</p>
         </div>
-        <RefreshButton onRefresh={load} busy={busy} label={t("pending.refresh")} classNames={{ root: "chip" }} />
+        <RefreshButton onRefresh={load} label={t("pending.refresh")} classNames={{ root: "chip" }} />
       </div>
-      {error && <p className="text-sm text-[var(--tb-err-ink)]">{error}</p>}
-      {!rows.length && !busy && <p className="muted text-sm">{t("pending.empty")}</p>}
+      {error && <p className="text-sm text-[var(--tb-err-ink)]" role="alert">{error}</p>}
+      {!ready && !error && <p className="muted text-sm">{t("app.loading")}</p>}
+      {ready && !rows.length && !error && <p className="muted text-sm">{t("pending.empty")}</p>}
       <div className="grid gap-4" {...tourTarget("pending.list")}>
         {rows.map((row) => (
           <PendingCard key={row.request_id} row={row} now={now} onChanged={load} />

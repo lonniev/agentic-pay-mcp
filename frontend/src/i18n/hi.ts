@@ -121,6 +121,7 @@ const words: Translation = {
   "pending.title": "लंबित अनुरोध",
   "pending.intro": "हर कार्ड एक Lightning चालान है जिसे एजेंट ने चुकाने को कहा। QR स्कैन करें, वॉलेट खोलें, या भुगतान के बाद प्रीइमेज से निपटाएँ।",
   "pending.empty": "कोई चालान प्रतीक्षा में नहीं है। जब एजेंट भुगतान माँगेगा, वह यहाँ दिखेगा।",
+  "pending.loadError": "Agentic Pay आपके लंबित भुगतान अनुरोध लोड नहीं कर सका। फिर कोशिश करने के लिए ताज़ा करें दबाएँ।",
   "pending.amount": "{{sats}} sats",
   "pending.payee": "प्राप्तकर्ता",
   "pending.description": "विवरण",

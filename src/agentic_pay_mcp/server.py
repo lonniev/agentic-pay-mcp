@@ -208,7 +208,7 @@ tool = register_standard_tools(
 
 
 async def _deps():
-    store = await get_store()
+    store = await get_store(runtime)
     courier = await get_courier(runtime)
     return store, courier
 
