@@ -5,7 +5,7 @@ import type { Translation } from "./en.ts";
 const words: Translation = {
   "app.brand": "Agentic Pay",
   "app.tagline": "エージェントが依頼し、あなたが承認し、あなたのウォレットが支払う。",
-  "app.welcome": "カストディなしの Lightning 窓口です。エージェントが支払いを依頼し、Apple Watch の Pricing Studio アプリで承認するか QR で支払います。",
+  "app.welcome": "カストディなしの Lightning 窓口です。エージェントが支払いを依頼します。Apple Watch の Pricing Studio アプリは、npub の許可とエージェントのウォレット支払いを手軽に承認するために使えるアプリケーションです。QR でも支払えます。",
   "app.loading": "読み込み中…",
   "app.signIn": "サインイン",
   "app.crash": "このページでエラーが起きました。再読み込みしてください。",
@@ -62,7 +62,7 @@ const words: Translation = {
   "setup.studio.title": "1. ウェブの Pricing Studio のクレジット",
   "setup.studio.body": "ウェブの Pricing Studio を開き、同じ npub でサインインし、有料ツールが動くようこの運営者にクレジットを入れてください。クレジットは Tollbooth にあり、このサーバーのウォレットにはありません。",
   "setup.watch.title": "2. iPhone と Apple Watch の Pricing Studio",
-  "setup.watch.body": "iPhone に Pricing Studio を入れてください。Apple Watch の Pricing Studio アプリが支払い依頼を Secure Courier メッセージとして受け取り、復号した金額、受取人、エージェントのメモを示します。",
+  "setup.watch.body": "iPhone に Pricing Studio を入れてください。Apple Watch の Pricing Studio アプリは、npub の許可とエージェントのウォレット支払いを手軽に承認するために使えるアプリケーションです。支払い依頼を Secure Courier メッセージとして受け取り、復号した金額、受取人、エージェントのメモを示します。",
   "setup.nwc.title": "3. iOS キーチェーンの NWC",
   "setup.nwc.body": "Apple Watch の Pricing Studio アプリが代わりに支払うなら、その端末の iOS キーチェーンに NWC URI を保存します。URI は端末に残ります。このサイトも MCP も受け取りません。",
   "setup.zero": "カストディなし：この運営者は依頼のメタデータと領収だけを保存します。NWC URI、シード、秘密鍵は保存しません。",

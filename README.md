@@ -1,9 +1,11 @@
 # agentic-pay-mcp
 
 Stateless, zero-custody Lightning payment-approval broker. An agent presents a
-BOLT11 invoice; this operator decodes it on the server, asks the patron to
-approve through Secure Courier (the Pricing Studio Watch app), and records a receipt only
-when `sha256(preimage)` equals the invoice payment hash.
+BOLT11 invoice; this operator decodes it on the server and asks the patron to
+approve through Secure Courier. The Pricing Studio Watch app is an application
+that people may use to conveniently approve npub grants and an agent's wallet
+payments. The broker records a receipt only when `sha256(preimage)` equals the
+invoice payment hash.
 
 The broker never stores NWC URIs, wallet secrets, or private keys. Paying
 happens in the patron's own wallet.

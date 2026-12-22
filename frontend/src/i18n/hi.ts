@@ -5,7 +5,7 @@ import type { Translation } from "./en.ts";
 const words: Translation = {
   "app.brand": "Agentic Pay",
   "app.tagline": "एजेंट माँगता है। आप स्वीकार करते हैं। आपका वॉलेट चुकाता है।",
-  "app.welcome": "बिना कस्टडी वाला Lightning डेस्क: एजेंट भुगतान माँगते हैं, आप Apple Watch पर Pricing Studio ऐप पर स्वीकार करते हैं या QR से चुकाते हैं।",
+  "app.welcome": "बिना कस्टडी वाला Lightning डेस्क: एजेंट भुगतान माँगते हैं। Apple Watch पर Pricing Studio ऐप एक अनुप्रयोग है जिसका उपयोग लोग npub अनुदान और एजेंट के वॉलेट भुगतान सुविधा से स्वीकार करने के लिए कर सकते हैं। आप QR से भी चुका सकते हैं।",
   "app.loading": "लोड हो रहा है…",
   "app.signIn": "साइन इन",
   "app.crash": "इस पृष्ठ पर त्रुटि आई। फिर से लोड करें।",
@@ -62,7 +62,7 @@ const words: Translation = {
   "setup.studio.title": "1. वेब पर Pricing Studio क्रेडिट",
   "setup.studio.body": "वेब पर Pricing Studio खोलें, उसी npub से साइन इन करें, और सशुल्क टूल चलाने के लिए इस ऑपरेटर को फंड करें। क्रेडिट Tollbooth पर रहते हैं, इस सर्वर के वॉलेट में नहीं।",
   "setup.watch.title": "2. iPhone और Apple Watch पर Pricing Studio",
-  "setup.watch.body": "iPhone पर Pricing Studio लगाएँ। Apple Watch पर Pricing Studio ऐप भुगतान अनुरोध Secure Courier संदेश के रूप में लेता है और डिकोड राशि, प्राप्तकर्ता और एजेंट नोट दिखाता है।",
+  "setup.watch.body": "iPhone पर Pricing Studio लगाएँ। Apple Watch पर Pricing Studio ऐप एक अनुप्रयोग है जिसका उपयोग लोग npub अनुदान और एजेंट के वॉलेट भुगतान सुविधा से स्वीकार करने के लिए कर सकते हैं। यह भुगतान अनुरोध Secure Courier संदेश के रूप में लेता है और डिकोड राशि, प्राप्तकर्ता और एजेंट नोट दिखाता है।",
   "setup.nwc.title": "3. iOS कीचेन NWC",
   "setup.nwc.body": "यदि Apple Watch पर Pricing Studio ऐप आपके लिए चुकाए, तो उस फ़ोन की iOS कीचेन में NWC URI रखें। URI उपकरण पर रहता है। यह साइट और MCP उसे कभी नहीं पाते।",
   "setup.zero": "शून्य कस्टडी: यह ऑपरेटर अनुरोध मेटाडेटा और रसीदें रखता है। NWC URI, सीड या निजी कुंजी नहीं रखता।",

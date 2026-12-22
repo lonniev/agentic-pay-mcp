@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.tollbooth-dpyc/agentic-pay-mcp",
   "title": "Agentic Pay",
-  "description": "Stateless Lightning payment-approval broker: agents request, patrons approve on the Pricing Studio Watch app — Tollbooth DPYC™",
+  "description": "Stateless Lightning payment-approval broker: agents request payment. The Pricing Studio Watch app is an application that people may use to conveniently approve npub grants and an agent's wallet payments. Tollbooth DPYC™",
   "websiteUrl": "https://agentic-pay.tollbooth-dpyc.com",
   "version": "0.1.0",
   "repository": {

@@ -5,7 +5,7 @@ import type { Translation } from "./en.ts";
 const words: Translation = {
   "app.brand": "Agentic Pay",
   "app.tagline": "代理提出请求。你来批准。你的钱包付款。",
-  "app.welcome": "零托管的闪电网络柜台：代理请求付款，你在 Apple Watch 上的 Pricing Studio 应用批准，或用二维码支付。",
+  "app.welcome": "零托管的闪电网络柜台：代理请求付款。Apple Watch 上的 Pricing Studio 应用是人们可用来方便地批准 npub 授权和代理钱包付款的应用程序。你也可以用二维码支付。",
   "app.loading": "加载中…",
   "app.signIn": "登录",
   "app.crash": "此页出错。请重新加载再试。",
@@ -62,7 +62,7 @@ const words: Translation = {
   "setup.studio.title": "1. 网页上的 Pricing Studio 积分",
   "setup.studio.body": "在网页上打开 Pricing Studio，用同一 npub 登录，并为此运营方充值，以便付费工具运行。积分在 Tollbooth，不在本服务器的钱包里。",
   "setup.watch.title": "2. iPhone 与 Apple Watch 上的 Pricing Studio",
-  "setup.watch.body": "在 iPhone 上安装 Pricing Studio。Apple Watch 上的 Pricing Studio 应用以 Secure Courier 消息接收付款请求，并显示解码后的金额、收款方和代理备注。",
+  "setup.watch.body": "在 iPhone 上安装 Pricing Studio。Apple Watch 上的 Pricing Studio 应用是人们可用来方便地批准 npub 授权和代理钱包付款的应用程序。它以 Secure Courier 消息接收付款请求，并显示解码后的金额、收款方和代理备注。",
   "setup.nwc.title": "3. iOS 钥匙串中的 NWC",
   "setup.nwc.body": "若由 Apple Watch 上的 Pricing Studio 应用代付，请把 NWC URI 存在该手机的 iOS 钥匙串。URI 留在设备上。本站和 MCP 都不会收到它。",
   "setup.zero": "零托管：本运营方保存请求元数据和收据。不保存 NWC URI、种子或私钥。",

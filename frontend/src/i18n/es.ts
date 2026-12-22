@@ -5,7 +5,7 @@ import type { Translation } from "./en.ts";
 const words: Translation = {
   "app.brand": "Agentic Pay",
   "app.tagline": "Tu agente pide. Tú apruebas. Tu cartera paga.",
-  "app.welcome": "Un escritorio Lightning sin custodia: los agentes piden el pago, tú apruebas en la app Pricing Studio para Apple Watch o pagas con QR.",
+  "app.welcome": "Un escritorio Lightning sin custodia: los agentes piden el pago. La app Pricing Studio para Apple Watch es una aplicación que las personas pueden usar para aprobar cómodamente concesiones npub y los pagos de la cartera de un agente. También puedes pagar con QR.",
   "app.loading": "Cargando…",
   "app.signIn": "Entrar",
   "app.crash": "Esta página encontró un error. Recarga para intentarlo de nuevo.",
@@ -62,7 +62,7 @@ const words: Translation = {
   "setup.studio.title": "1. Créditos de Pricing Studio en la web",
   "setup.studio.body": "Abre Pricing Studio en la web, entra con el mismo npub y fondea este operador para que corran las herramientas de pago. Los créditos viven en Tollbooth, no en una cartera de este servidor.",
   "setup.watch.title": "2. Pricing Studio en iPhone y Apple Watch",
-  "setup.watch.body": "Instala Pricing Studio en el iPhone. La app Pricing Studio para Apple Watch recibe las solicitudes como mensajes de Secure Courier y muestra el importe, el beneficiario y la nota del agente.",
+  "setup.watch.body": "Instala Pricing Studio en el iPhone. La app Pricing Studio para Apple Watch es una aplicación que las personas pueden usar para aprobar cómodamente concesiones npub y los pagos de la cartera de un agente. Recibe las solicitudes como mensajes de Secure Courier y muestra el importe, el beneficiario y la nota del agente.",
   "setup.nwc.title": "3. NWC en el llavero de iOS",
   "setup.nwc.body": "Si la app Pricing Studio para Apple Watch paga por ti, guarda el URI NWC en el llavero de iOS de ese teléfono. El URI se queda en el dispositivo. Este sitio y el MCP nunca lo reciben.",
   "setup.zero": "Cero custodia: este operador guarda metadatos de solicitudes y recibos. No guarda URI NWC, semilla ni llave privada.",

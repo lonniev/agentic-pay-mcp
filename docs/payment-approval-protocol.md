@@ -16,12 +16,14 @@ challenges (`request_npub_proof`, peer grants, statement signatures). Pricing
 Studio on iPad, the Pricing Studio Watch app, and `courier-web` already treat
 that kind as a yes/no identity challenge.
 
-Payment approval is a different human action: the patron (or the Pricing
-Studio Watch app, holding the patron's wallet) must see the decoded invoice,
-optionally pay it, and return a preimage. Reusing `approval` would force
-those stable clients to branch on extra fields. The dedicated kind
-**`payment_approval`** keeps that path separate. The Pricing Studio Watch
-app still **notifies** on the same gift-wrap tag.
+Payment approval is a different human action. The Pricing Studio Watch app
+is an application that people may use to conveniently approve npub grants
+and an agent's wallet payments. The patron, or the Pricing Studio Watch app
+holding the patron's wallet, must see the decoded invoice, optionally pay
+it, and return a preimage. Reusing `approval` would force those stable
+clients to branch on extra fields. The dedicated kind **`payment_approval`**
+keeps that path separate. The Pricing Studio Watch app still **notifies**
+on the same gift-wrap tag.
 
 ## Envelope
 
