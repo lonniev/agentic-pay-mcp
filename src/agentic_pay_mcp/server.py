@@ -44,12 +44,12 @@ mcp = FastMCP(
         "Monetized via Tollbooth DPYC Bitcoin Lightning micropayments.\n\n"
         "## What it does\n"
         "An agent presents a BOLT11 invoice. This broker decodes it on the server, "
-        "asks the patron to approve through Secure Courier (Pricing Studio), and "
+        "asks the patron to approve through Secure Courier (the Pricing Studio Watch app), and "
         "records a receipt only when sha256(preimage) equals the invoice payment hash. "
         "The broker never stores NWC URIs, wallet secrets, or private keys.\n\n"
         "## Tools\n"
         "agentic_pay_request_payment decodes the invoice and asks the patron to approve.\n"
-        "agentic_pay_check_payment_status collects the signed Pricing Studio reply.\n"
+        "agentic_pay_check_payment_status collects the signed reply from the Pricing Studio Watch app.\n"
         "agentic_pay_list_pending_requests returns open invoices for QR payment.\n"
         "agentic_pay_submit_manual_preimage settles a request the patron paid by QR.\n"
         "agentic_pay_list_receipts is the paginated history.\n"
@@ -143,13 +143,13 @@ _DOMAIN_TOOLS = [
         category="write",
         title="Set payment policy",
         behavior=WRITES,
-        intent="Set payment-approval caps and the Pricing Studio kill switch",
+        intent="Set payment-approval caps and the kill switch for the Pricing Studio Watch app",
     ),
     ToolIdentity(
         tool_id=TEST_WATCH_PING_UUID,
         capability="test_watch_ping",
         category="free",
-        title="Test Pricing Studio ping",
+        title="Test the Pricing Studio Watch app ping",
         behavior=WRITES_REMOTE,
         intent="Send a non-spending payment_approval ping to the Pricing Studio Watch app",
     ),
@@ -344,7 +344,7 @@ async def set_policy(
     paused: bool,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Set payment-approval caps and the Pricing Studio kill switch.
+    """Set payment-approval caps and the kill switch for the Pricing Studio Watch app.
 
     Args:
         max_sats_per_request: Maximum decoded invoice amount this patron will consider.
@@ -366,7 +366,7 @@ async def set_policy(
 async def test_watch_ping(
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Send a non-spending payment_approval ping to verify Pricing Studio Watch app reachability."""
+    """Send a non-spending payment_approval ping to verify reachability of the Pricing Studio Watch app."""
     store, courier = await _deps()
     return await service.test_watch_ping(store, courier, npub=npub)
 

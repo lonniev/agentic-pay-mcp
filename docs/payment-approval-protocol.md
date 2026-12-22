@@ -13,8 +13,8 @@ second schema.
 
 Existing Secure Courier traffic uses `kind: "approval"` for Allow Access
 challenges (`request_npub_proof`, peer grants, statement signatures). Pricing
-Studio, the Pricing Studio Watch app, and `courier-web` already treat that
-kind as a yes/no identity challenge.
+Studio on iPad, the Pricing Studio Watch app, and `courier-web` already treat
+that kind as a yes/no identity challenge.
 
 Payment approval is a different human action: the patron (or the Pricing
 Studio Watch app, holding the patron's wallet) must see the decoded invoice,
@@ -184,7 +184,7 @@ by any other key is rejected.
 | `agentic_pay_list_pending_requests` | Active pending rows with `bolt11` for `InvoiceQr` / `payLink`. |
 | `agentic_pay_submit_manual_preimage` | Patron settles from the frontend after paying by QR. |
 | `agentic_pay_cancel_request` | Cancel a pending request. |
-| `agentic_pay_get_policy` / `agentic_pay_set_policy` | Caps and the Pricing Studio kill switch. |
+| `agentic_pay_get_policy` / `agentic_pay_set_policy` | Caps and the kill switch for the Pricing Studio Watch app. |
 | `agentic_pay_test_watch_ping` | Non-spending `dry_run` Courier ping. |
 
 ## Persistence

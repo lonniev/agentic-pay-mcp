@@ -1,4 +1,4 @@
-"""Per-patron anti-spam caps and the Pricing Studio kill switch."""
+"""Per-patron anti-spam caps and the kill switch for the Pricing Studio Watch app."""
 
 from __future__ import annotations
 
