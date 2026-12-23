@@ -220,6 +220,8 @@ export const en = {
   "policy.paused": "Pause payment approvals",
   "policy.pausedOn": "Approvals are paused. New spending requests are refused.",
   "policy.pausedOff": "Approvals are live.",
+  "policy.live": "Live",
+  "policy.defaultSummary": "{{sats}} sats · {{hour}} / hour · {{state}}",
   "policy.save": "Save default policy",
   "policy.savePairing": "Save pairing policy",
   "policy.saved": "Policy saved.",

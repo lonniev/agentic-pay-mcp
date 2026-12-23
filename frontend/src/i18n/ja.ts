@@ -202,6 +202,8 @@ const words: Translation = {
   "policy.paused": "支払い承認を一時停止",
   "policy.pausedOn": "承認は一時停止中です。新しい支出依頼は拒否されます。",
   "policy.pausedOff": "承認は有効です。",
+  "policy.live": "有効",
+  "policy.defaultSummary": "{{sats}} sats · {{hour}} / 時 · {{state}}",
   "policy.save": "既定の方針を保存",
   "policy.savePairing": "ペアリングの方針を保存",
   "policy.saved": "方針を保存しました。",

@@ -212,7 +212,7 @@ function Site() {
                 path="policy"
                 element={
                   <Guard>
-                    <Navigate to="/pairings" replace />
+                    <Navigate to="/pairings#default-policy" replace />
                   </Guard>
                 }
               />

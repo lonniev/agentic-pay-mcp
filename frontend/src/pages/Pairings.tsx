@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link2 } from "lucide-react";
+import { useLocation } from "react-router-dom";
+import { formatSats } from "@tollbooth-dpyc/web";
+import { ChevronDown, Link2 } from "lucide-react";
 import { PageControls, QuoteScroller, RefreshButton, TableShell, tourTarget, useTour } from "@tollbooth-dpyc/web/react";
 import {
   getPolicy,
@@ -16,6 +18,7 @@ import { shuffledPairingQuotes } from "../lib/quotes.ts";
 import { useT } from "../i18n/index.ts";
 
 const PAGE = 20;
+const DEFAULT_POLICY_HASH = "#default-policy";
 
 const QUOTE_CLASS = {
   root: "card px-4 py-5 text-center",
@@ -29,6 +32,7 @@ const QUOTE_CLASS = {
 export default function Pairings() {
   useTour("pairings");
   const t = useT();
+  const location = useLocation();
   const [rows, setRows] = useState<PairingRow[]>([]);
   const [total, setTotal] = useState(0);
   const [entries, setEntries] = useState<NwcEntryRow[]>([]);
@@ -42,6 +46,7 @@ export default function Pairings() {
   const [paused, setPaused] = useState(false);
   const [saved, setSaved] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const [defaultOpen, setDefaultOpen] = useState(() => location.hash === DEFAULT_POLICY_HASH);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -73,6 +78,12 @@ export default function Pairings() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (location.hash !== DEFAULT_POLICY_HASH) return;
+    setDefaultOpen(true);
+    document.getElementById("default-policy")?.scrollIntoView({ block: "start" });
+  }, [location.hash]);
 
   async function create() {
     setBusy(true);
@@ -146,50 +157,61 @@ export default function Pairings() {
   }
 
   const editingRow = rows.find((row) => row.pairing_id === editing) ?? null;
+  const defaultSummary = t("policy.defaultSummary", {
+    sats: formatSats(maxSats),
+    hour: String(maxHour),
+    state: paused ? t("pairings.paused") : t("policy.live"),
+  });
 
   return (
     <div className="page grid gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold">{t("pairings.title")}</h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--tb-muted)]">{t("pairings.intro")}</p>
+          <p className="mt-1 text-sm text-[var(--tb-muted)]">{t("pairings.intro")}</p>
         </div>
         <RefreshButton onRefresh={load} busy={busy} label={t("pairings.refresh")} classNames={{ root: "chip" }} />
       </div>
       <form
-        className="card grid gap-3 p-5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] sm:items-end"
+        className="card grid gap-2 p-5"
         {...tourTarget("pairings.form")}
         onSubmit={(e) => {
           e.preventDefault();
           void create();
         }}
       >
-        <label className="grid gap-1 text-sm">
-          {t("pairings.origin")}
-          <input
-            className="field"
-            value={origin}
-            onChange={(e) => setOrigin(e.target.value)}
-            placeholder={t("pairings.originPlaceholder")}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <span className="text-xs text-[var(--tb-muted)]">{t("pairings.originHint")}</span>
-        </label>
-        <label className="grid gap-1 text-sm">
-          {t("pairings.nwc")}
-          <select className="field" value={entryId} onChange={(e) => setEntryId(e.target.value)}>
-            {entries.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="chip chip-accent" disabled={busy || !origin.trim() || !entryId}>
-          <Link2 size={16} aria-hidden />
-          {t("pairings.save")}
-        </button>
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] sm:items-end">
+          <label className="grid gap-1 text-sm sm:col-start-1 sm:row-start-1">
+            {t("pairings.origin")}
+            <input
+              className="field"
+              value={origin}
+              onChange={(e) => setOrigin(e.target.value)}
+              placeholder={t("pairings.originPlaceholder")}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          <label className="grid gap-1 text-sm sm:col-start-2 sm:row-start-1">
+            {t("pairings.nwc")}
+            <select className="field" value={entryId} onChange={(e) => setEntryId(e.target.value)}>
+              {entries.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-xs text-[var(--tb-muted)] sm:col-span-3 sm:row-start-2">{t("pairings.originHint")}</p>
+          <button
+            type="submit"
+            className="chip chip-accent sm:col-start-3 sm:row-start-1"
+            disabled={busy || !origin.trim() || !entryId}
+          >
+            <Link2 size={16} aria-hidden />
+            {t("pairings.save")}
+          </button>
+        </div>
       </form>
       {error && <p className="text-sm text-[var(--tb-err-ink)]">{error}</p>}
       {saved && <p className="text-sm text-[var(--tb-ok)]">{saved}</p>}
@@ -203,32 +225,35 @@ export default function Pairings() {
         />
       ) : rows.length ? (
         <>
-          <div {...tourTarget("pairings.table")}>
+          <div className="card overflow-hidden" {...tourTarget("pairings.table")}>
             <TableShell classNames={{ root: "overflow-x-auto", table: "w-full min-w-[40rem] text-left text-sm" }}>
               <thead>
-                <tr>
-                  <th className="py-2 pr-3 font-medium">{t("pairings.col.mcp")}</th>
-                  <th className="py-2 pr-3 font-medium">{t("pairings.col.nwc")}</th>
-                  <th className="py-2 pr-3 font-medium">{t("pairings.col.policy")}</th>
-                  <th className="py-2 font-medium">{t("pairings.col.actions")}</th>
+                <tr className="border-b border-[var(--tb-line)] bg-[var(--tb-surface-2)] text-[var(--tb-muted)]">
+                  <th className="px-4 py-3 font-medium">{t("pairings.col.mcp")}</th>
+                  <th className="px-4 py-3 font-medium">{t("pairings.col.nwc")}</th>
+                  <th className="px-4 py-3 font-medium">{t("pairings.col.policy")}</th>
+                  <th className="px-4 py-3 font-medium">{t("pairings.col.actions")}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--tb-line)]">
+              <tbody>
                 {rows.map((row) => (
-                  <tr key={row.pairing_id}>
-                    <td className="py-2 pr-3">{row.origin_mcp}</td>
-                    <td className="py-2 pr-3">
+                  <tr
+                    key={row.pairing_id}
+                    className="border-b border-[var(--tb-line)] last:border-b-0 hover:bg-[var(--tb-surface-2)]"
+                  >
+                    <td className="px-4 py-3 align-top">{row.origin_mcp}</td>
+                    <td className="px-4 py-3 align-top">
                       {row.nwc_available ? row.nwc_name : t("pairings.unavailable")}
                       <div className="font-mono text-xs text-[var(--tb-muted)]">{row.nwc_entry_id}</div>
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className="px-4 py-3 align-top">
                       {t("pairings.policySummary", {
                         sats: String(row.max_sats_per_request),
                         hour: String(row.max_requests_per_hour),
                       })}
                       {row.paused ? ` · ${t("pairings.paused")}` : ""}
                     </td>
-                    <td className="py-2">
+                    <td className="px-4 py-3 align-top">
                       <div className="flex flex-wrap gap-2">
                         <button type="button" className="chip" disabled={busy} onClick={() => setEditing(row.pairing_id)}>
                           {t("nav.policy")}
@@ -261,7 +286,7 @@ export default function Pairings() {
       )}
       {editingRow && (
         <form
-          className="card grid max-w-3xl gap-4 p-5"
+          className="card grid gap-4 p-5"
           onSubmit={(e) => {
             e.preventDefault();
             void savePairingCaps(editingRow);
@@ -312,52 +337,76 @@ export default function Pairings() {
           </div>
         </form>
       )}
-      <form
-        className="card grid max-w-3xl gap-4 p-5"
+      <section
+        id="default-policy"
+        className="card overflow-hidden"
         {...tourTarget("policy.caps")}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void saveDefault();
-        }}
       >
-        <h2 className="text-lg font-medium">{t("policy.defaultTitle")}</h2>
-        <p className="text-sm text-[var(--tb-muted)]">{t("policy.defaultIntro")}</p>
-        <label className="grid gap-1 text-sm">
-          {t("policy.maxSats")}
-          <input
-            className="field"
-            type="number"
-            min={1}
-            max={10_000_000}
-            value={maxSats}
-            onChange={(e) => setMaxSats(Number(e.target.value))}
+        <button
+          type="button"
+          className="flex w-full items-center gap-3 px-5 py-4 text-left"
+          aria-expanded={defaultOpen}
+          aria-controls="default-policy-form"
+          onClick={() => setDefaultOpen((open) => !open)}
+        >
+          <span className="min-w-0 flex-1">
+            <h2 className="text-lg font-medium">{t("policy.defaultTitle")}</h2>
+            <span className="mt-0.5 block text-sm text-[var(--tb-muted)]">{defaultSummary}</span>
+          </span>
+          <ChevronDown
+            size={18}
+            aria-hidden
+            className={`shrink-0 text-[var(--tb-muted)] transition-transform ${defaultOpen ? "rotate-180" : ""}`}
           />
-        </label>
-        <label className="grid gap-1 text-sm">
-          {t("policy.maxHour")}
-          <input
-            className="field"
-            type="number"
-            min={1}
-            max={1000}
-            value={maxHour}
-            onChange={(e) => setMaxHour(Number(e.target.value))}
-          />
-        </label>
-        <label className="flex items-center gap-3 text-sm" {...tourTarget("policy.pause")}>
-          <input
-            type="checkbox"
-            className="h-5 w-5 accent-[var(--tb-accent)]"
-            checked={paused}
-            onChange={(e) => setPaused(e.target.checked)}
-          />
-          {t("policy.paused")}
-        </label>
-        <p className="text-sm text-[var(--tb-muted)]">{paused ? t("policy.pausedOn") : t("policy.pausedOff")}</p>
-        <button type="submit" className="chip chip-accent w-fit" disabled={busy}>
-          {t("policy.save")}
         </button>
-      </form>
+        {defaultOpen && (
+          <form
+            id="default-policy-form"
+            className="grid gap-4 border-t border-[var(--tb-line)] p-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveDefault();
+            }}
+          >
+            <p className="text-sm text-[var(--tb-muted)]">{t("policy.defaultIntro")}</p>
+            <label className="grid gap-1 text-sm">
+              {t("policy.maxSats")}
+              <input
+                className="field"
+                type="number"
+                min={1}
+                max={10_000_000}
+                value={maxSats}
+                onChange={(e) => setMaxSats(Number(e.target.value))}
+              />
+            </label>
+            <label className="grid gap-1 text-sm">
+              {t("policy.maxHour")}
+              <input
+                className="field"
+                type="number"
+                min={1}
+                max={1000}
+                value={maxHour}
+                onChange={(e) => setMaxHour(Number(e.target.value))}
+              />
+            </label>
+            <label className="flex items-center gap-3 text-sm" {...tourTarget("policy.pause")}>
+              <input
+                type="checkbox"
+                className="h-5 w-5 accent-[var(--tb-accent)]"
+                checked={paused}
+                onChange={(e) => setPaused(e.target.checked)}
+              />
+              {t("policy.paused")}
+            </label>
+            <p className="text-sm text-[var(--tb-muted)]">{paused ? t("policy.pausedOn") : t("policy.pausedOff")}</p>
+            <button type="submit" className="chip chip-accent w-fit" disabled={busy}>
+              {t("policy.save")}
+            </button>
+          </form>
+        )}
+      </section>
     </div>
   );
 }
