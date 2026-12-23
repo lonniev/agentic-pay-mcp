@@ -32,6 +32,7 @@ export const en = {
   "nav.profile": "Profile",
 
   "welcome.lead": "An agent presents a Lightning invoice. You read the amount, the payee and the note, then approve or pay. Wallet keys stay on your device.",
+  "welcome.artAlt": "Three men on an old stone bridge above an Austrian lakeside village, with snowy mountains behind them.",
   "welcome.card.ask.title": "The agent asks",
   "welcome.card.ask.says": "A paid tool call arrives as a BOLT11 invoice with the origin MCP and a short agent note.",
   "welcome.card.approve.title": "You decide",

@@ -2,6 +2,8 @@
 
 import { Link } from "react-router-dom";
 import { LanguageChooser, QuoteScroller, ThemeToggle, tourTarget, useTour } from "@tollbooth-dpyc/web/react";
+import bridgeWide from "../assets/bridge-1264.webp";
+import bridgeNarrow from "../assets/bridge-760.webp";
 import { shuffledQuotes } from "../lib/quotes.ts";
 import { useT } from "../i18n/index.ts";
 
@@ -10,40 +12,52 @@ export default function Welcome({ signedIn }: { signedIn?: boolean }) {
   const t = useT();
   return (
     <div className="page grid gap-5">
-      <section className="card grid gap-4 p-5 sm:p-6" {...tourTarget("welcome.door")}>
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">{t("app.brand")}</h1>
-          <p className="mt-2 text-lg">{t("app.tagline")}</p>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--tb-muted)]">{t("welcome.lead")}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {!signedIn && (
-            <Link to="/signin" className="chip chip-accent">
-              {t("nav.signIn")}
-            </Link>
-          )}
-          {signedIn && (
-            <Link to="/pending" className="chip chip-accent">
-              {t("nav.pending")}
-            </Link>
-          )}
-          <Link to="/guide" className="chip">
-            {t("nav.guide")}
-          </Link>
-          <Link to="/terminology" className="chip">
-            {t("nav.terminology")}
-          </Link>
-          <Link to="/sources" className="chip">
-            {t("nav.sources")}
-          </Link>
-        </div>
-        {!signedIn && (
-          <div className="flex flex-col gap-2">
-            <LanguageChooser classNames={{ root: "flex flex-wrap gap-1.5", chip: "chip", active: "chip chip-on" }} />
-            <ThemeToggle fallback="system" classNames={{ root: "flex flex-wrap gap-1.5", chip: "chip", active: "chip chip-on" }} />
+      <section className="hero hero-art card" {...tourTarget("welcome.door")}>
+        <img
+          className="hero-img"
+          src={bridgeWide}
+          srcSet={`${bridgeNarrow} 760w, ${bridgeWide} 1264w`}
+          sizes="(max-width: 90rem) 100vw, 90rem"
+          alt={t("welcome.artAlt")}
+          width={1264}
+          height={848}
+          fetchPriority="high"
+        />
+        <div className="hero-words grid gap-3">
+          <div>
+            <h1 className="hero-title">{t("app.brand")}</h1>
+            <p className="hero-tagline">{t("app.tagline")}</p>
+            <p className="hero-lead">{t("welcome.lead")}</p>
           </div>
-        )}
+          <div className="flex flex-wrap gap-2">
+            {!signedIn && (
+              <Link to="/signin" className="chip chip-accent">
+                {t("nav.signIn")}
+              </Link>
+            )}
+            {signedIn && (
+              <Link to="/pending" className="chip chip-accent">
+                {t("nav.pending")}
+              </Link>
+            )}
+            <Link to="/guide" className="chip">
+              {t("nav.guide")}
+            </Link>
+            <Link to="/terminology" className="chip">
+              {t("nav.terminology")}
+            </Link>
+            <Link to="/sources" className="chip">
+              {t("nav.sources")}
+            </Link>
+          </div>
+        </div>
       </section>
+      {!signedIn && (
+        <div className="flex flex-col gap-2">
+          <LanguageChooser classNames={{ root: "flex flex-wrap gap-1.5", chip: "chip", active: "chip chip-on" }} />
+          <ThemeToggle fallback="system" classNames={{ root: "flex flex-wrap gap-1.5", chip: "chip", active: "chip chip-on" }} />
+        </div>
+      )}
       <QuoteScroller
         quotes={shuffledQuotes(t)}
         heading={t("app.quotes")}

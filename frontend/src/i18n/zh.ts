@@ -26,6 +26,7 @@ const words: Translation = {
   "nav.wallet": "积分",
   "nav.profile": "资料",
   "welcome.lead": "代理出示一张闪电网发票。你阅读金额、收款方和备注，然后批准或支付。钱包密钥留在你的设备上。",
+  "welcome.artAlt": "三名男子站在奥地利湖畔村庄上方的旧石桥上，身后是雪山。",
   "welcome.card.ask.title": "代理提出请求",
   "welcome.card.ask.says": "付费工具调用以 BOLT11 发票到达，并带上来源 MCP 和简短的代理备注。",
   "welcome.card.approve.title": "由你决定",

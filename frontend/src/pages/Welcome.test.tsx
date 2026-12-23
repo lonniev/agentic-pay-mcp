@@ -24,6 +24,13 @@ describe("public pages", () => {
   it("welcomes a visitor without stacking the sign-in gate on the same view", () => {
     show(<Welcome />);
     expect(screen.getByRole("heading", { name: "Agentic Pay" })).toBeInTheDocument();
+    const art = screen.getByRole("img", {
+      name: "Three men on an old stone bridge above an Austrian lakeside village, with snowy mountains behind them.",
+    });
+    expect(art).toHaveAttribute("width", "1264");
+    expect(art).toHaveAttribute("height", "848");
+    expect(art.getAttribute("srcset") ?? "").toContain("760w");
+    expect(art.getAttribute("srcset") ?? "").toContain("1264w");
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/signin");
     expect(screen.getByRole("link", { name: "Guide" })).toHaveAttribute("href", "/guide");
     expect(screen.queryByText(/Sign in to Agentic Pay/i)).not.toBeInTheDocument();

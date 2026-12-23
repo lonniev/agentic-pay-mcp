@@ -26,6 +26,7 @@ const words: Translation = {
   "nav.wallet": "Crédits",
   "nav.profile": "Profil",
   "welcome.lead": "Un agent présente une facture Lightning. Vous lisez le montant, le bénéficiaire et la note, puis vous approuvez ou payez. Les clés du portefeuille restent sur votre appareil.",
+  "welcome.artAlt": "Trois hommes sur un vieux pont de pierre au-dessus d'un village lacustre autrichien, avec des montagnes enneigées derrière eux.",
   "welcome.card.ask.title": "L'agent demande",
   "welcome.card.ask.says": "Un appel d'outil payant arrive comme facture BOLT11 avec le MCP d'origine et une courte note de l'agent.",
   "welcome.card.approve.title": "Vous décidez",

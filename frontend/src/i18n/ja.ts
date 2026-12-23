@@ -26,6 +26,7 @@ const words: Translation = {
   "nav.wallet": "クレジット",
   "nav.profile": "プロフィール",
   "welcome.lead": "エージェントが Lightning 請求を出します。金額、受取人、メモを読み、承認するか支払います。ウォレットの鍵は端末に残ります。",
+  "welcome.artAlt": "オーストリアの湖畔の村の上、古い石橋に立つ三人の男。背後に雪の山。",
   "welcome.card.ask.title": "エージェントが依頼する",
   "welcome.card.ask.says": "有料ツール呼び出しは、起点の MCP と短いエージェントメモ付きの BOLT11 請求として届きます。",
   "welcome.card.approve.title": "あなたが決める",
