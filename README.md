@@ -71,10 +71,13 @@ watch a request without paying twice for the answer.
    performs the same hash check.
 
 Default policy: `max_sats_per_request=100000`, `max_requests_per_hour=30`,
-`paused=false`. A payment request whose `origin_mcp` matches a pairing uses
+`paused=false`. The Pairings page holds that default policy below the pairing
+list. A payment request whose `origin_mcp` matches a pairing uses
 that pairing's caps, hourly count, and pause. A request with no matching
 pairing keeps the patron-level policy, which is the behavior existing patrons
-already have.
+already have. `agentic_pay_save_pairing` accepts an MCP service name, an
+operator npub, a NIP-05 address, a frontend URL, or an add-connector MCP URL,
+and stores the MCP service name.
 
 ## Persistence
 

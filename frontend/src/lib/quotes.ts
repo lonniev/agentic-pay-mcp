@@ -4,6 +4,7 @@ import { loadQuotes, shuffle, type Quote } from "@tollbooth-dpyc/web";
 import { tr, type MessageKey, type Translate } from "../i18n/index.ts";
 
 export const QUOTE_COUNT = 12;
+export const PAIRING_QUOTE_COUNT = 8;
 
 export const QUOTES_SOURCE =
   "https://raw.githubusercontent.com/lonniev/dpyc-community/main/quotes.json";
@@ -22,4 +23,16 @@ export function shuffledQuotes(t: Translate = tr): Quote[] {
 
 export async function quotesWithRemote(t: Translate = tr): Promise<Quote[]> {
   return loadQuotes(QUOTES_SOURCE, shuffledQuotes(t));
+}
+
+/** Unattributed Austrian-style lines about benefactors, stewardship and empowerment. */
+export function pairingQuotes(t: Translate = tr): Quote[] {
+  return Array.from({ length: PAIRING_QUOTE_COUNT }, (_, i) => ({
+    text: t(`pairingQuotes.${i}.text` as MessageKey),
+    author: t(`pairingQuotes.${i}.author` as MessageKey),
+  }));
+}
+
+export function shuffledPairingQuotes(t: Translate = tr): Quote[] {
+  return shuffle(pairingQuotes(t));
 }

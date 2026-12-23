@@ -30,7 +30,8 @@ export default function TutorialSwitch() {
           replay("pending");
           replay("receipts");
           replay("setup");
-          replay("policy");
+          replay("nwc");
+          replay("pairings");
           replay("wallet");
           replay("account");
         }}

@@ -8,6 +8,7 @@ from typing import Any
 
 from agentic_pay_mcp.errors import PaymentError
 from agentic_pay_mcp.nwc import require_entry_id
+from agentic_pay_mcp.origin import resolve_origin_mcp
 from agentic_pay_mcp.policy import PatronPolicy, validate_policy_values
 from agentic_pay_mcp.protocol import clip_origin
 from agentic_pay_mcp.store import Pairing, PaymentStore, load_policy, require_npub
@@ -103,7 +104,7 @@ async def save_pairing(
 ) -> dict[str, Any]:
     patron = require_npub(npub)
     clock = _now(now)
-    origin = require_origin_mcp(origin_mcp)
+    origin = require_origin_mcp(await resolve_origin_mcp(origin_mcp))
     entry_id = require_entry_id(nwc_entry_id)
     entry = await store.get_nwc_entry(patron, entry_id)
     if entry is None:

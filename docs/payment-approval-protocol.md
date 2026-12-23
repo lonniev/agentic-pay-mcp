@@ -195,7 +195,7 @@ by any other key is rejected.
 | `agentic_pay_sync_nwc_entries` | Replace this patron's NWC entry IDs and names. The response is a paginated list. |
 | `agentic_pay_list_nwc_entries` | Paginated NWC IDs and names, plus a page of IDs removed on the frontend. |
 | `agentic_pay_rename_nwc_entry` / `agentic_pay_remove_nwc_entry` | Frontend rename and remove. There is no frontend create tool. |
-| `agentic_pay_list_pairings` / `agentic_pay_save_pairing` / `agentic_pay_remove_pairing` | Pair one Tollbooth DPYC MCP with one NWC entry. |
+| `agentic_pay_list_pairings` / `agentic_pay_save_pairing` / `agentic_pay_remove_pairing` | Pair one Tollbooth DPYC MCP with one NWC entry. `save_pairing` resolves an npub, NIP-05 address, frontend URL, or MCP URL to the service name. |
 | `agentic_pay_set_pairing_policy` | Caps and pause for one pairing. |
 | `agentic_pay_test_watch_ping` | Non-spending `dry_run` Courier ping. |
 

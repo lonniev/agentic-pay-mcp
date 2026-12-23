@@ -169,6 +169,32 @@ async def test_sync_returns_a_paginated_list(store, patron):
     assert "removed_total" in synced
 
 
+async def test_list_pairings_paginates(store, patron):
+    _key, npub = patron
+    await nwc.sync_nwc_entries(
+        store, npub=npub, entries=[{"id": ENTRY_A, "name": "Agent wallet"}],
+    )
+    for i in range(5):
+        await pairings.save_pairing(
+            store, npub=npub, origin_mcp=f"mcp-{i}", nwc_entry_id=ENTRY_A, now=10 + i,
+        )
+    page = await pairings.list_pairings(store, npub=npub, limit=2, offset=0)
+    assert page["total"] == 5
+    assert page["limit"] == 2
+    assert page["offset"] == 0
+    assert len(page["rows"]) == 2
+    page2 = await pairings.list_pairings(store, npub=npub, limit=2, offset=2)
+    assert len(page2["rows"]) == 2
+    page3 = await pairings.list_pairings(store, npub=npub, limit=2, offset=4)
+    assert len(page3["rows"]) == 1
+    ids = [row["pairing_id"] for row in page["rows"] + page2["rows"] + page3["rows"]]
+    assert len(set(ids)) == 5
+    with pytest.raises(PaymentError, match="limit must be a positive integer"):
+        await pairings.list_pairings(store, npub=npub, limit=0)
+    with pytest.raises(PaymentError, match="offset must be a non-negative integer"):
+        await pairings.list_pairings(store, npub=npub, offset=-1)
+
+
 async def test_list_nwc_entries_paginates(store, patron):
     _key, npub = patron
     entries = [{"id": str(uuid.uuid4()), "name": f"Wallet {i}"} for i in range(5)]

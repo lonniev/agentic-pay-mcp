@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LANGUAGES, localeProblems, setLanguage, translate } from "@tollbooth-dpyc/web";
 import english from "../i18n/en.ts";
 import { registerAgenticPay, WORDS } from "../i18n/index.ts";
-import { QUOTE_COUNT } from "./quotes.ts";
+import { PAIRING_QUOTE_COUNT, QUOTE_COUNT } from "./quotes.ts";
 
 describe("i18n parity", () => {
   for (const { code } of LANGUAGES.filter((l) => l.code !== "en")) {
@@ -32,6 +32,13 @@ describe("i18n parity", () => {
     for (let i = 0; i < QUOTE_COUNT; i++) {
       expect(english[`quotes.${i}.text` as keyof typeof english]).toBeTruthy();
       expect(english[`quotes.${i}.author` as keyof typeof english]).toBeTruthy();
+    }
+  });
+
+  it("pairing quotes are unattributed Austrian-style lines", () => {
+    for (let i = 0; i < PAIRING_QUOTE_COUNT; i++) {
+      expect(english[`pairingQuotes.${i}.text` as keyof typeof english]).toBeTruthy();
+      expect(english[`pairingQuotes.${i}.author` as keyof typeof english]).toBe("Austrian proverb");
     }
   });
 });

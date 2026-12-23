@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { BookOpen, Clock, Link2, Receipt, Settings, Shield, Unplug, Wallet as WalletIcon } from "lucide-react";
+import { BookOpen, Clock, Link2, Receipt, Settings, Unplug, Wallet as WalletIcon } from "lucide-react";
 import {
   AppShell,
   SiteNav,
@@ -21,7 +21,6 @@ import { tours } from "./lib/tours.ts";
 const Pending = lazy(() => import("./pages/Pending.tsx"));
 const Receipts = lazy(() => import("./pages/Receipts.tsx"));
 const Setup = lazy(() => import("./pages/Setup.tsx"));
-const Policy = lazy(() => import("./pages/Policy.tsx"));
 const NwcConnections = lazy(() => import("./pages/NwcConnections.tsx"));
 const Pairings = lazy(() => import("./pages/Pairings.tsx"));
 const Profile = lazy(() => import("./pages/Profile.tsx"));
@@ -91,7 +90,6 @@ function Nav() {
     { href: "/setup", label: t("nav.setup"), icon: <Settings size={16} aria-hidden /> },
     { href: "/nwc", label: t("nav.nwc"), icon: <Unplug size={16} aria-hidden /> },
     { href: "/pairings", label: t("nav.pairings"), icon: <Link2 size={16} aria-hidden /> },
-    { href: "/policy", label: t("nav.policy"), icon: <Shield size={16} aria-hidden /> },
     { href: "/wallet", label: t("nav.wallet"), icon: <WalletIcon size={16} aria-hidden /> },
     { href: "/guide", label: t("nav.guide"), icon: <BookOpen size={16} aria-hidden /> },
     { href: "/terminology", label: t("nav.terminology"), icon: <BookOpen size={16} aria-hidden /> },
@@ -214,7 +212,7 @@ function Site() {
                 path="policy"
                 element={
                   <Guard>
-                    <Policy />
+                    <Navigate to="/pairings" replace />
                   </Guard>
                 }
               />
