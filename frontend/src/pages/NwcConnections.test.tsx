@@ -19,8 +19,8 @@ const removed = vi.mocked(removeNwcEntry);
 
 await registerAgenticPay();
 
-const row = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Agent wallet", updated_at: 1 };
-const later = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", name: "Spare wallet", updated_at: 1 };
+const row = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Agent wallet", updated_at: 1, last_used: 1_700_000_100 };
+const later = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", name: "Spare wallet", updated_at: 1, last_used: null };
 
 function page(rows: typeof row[], total: number, offset: number) {
   return {
@@ -45,7 +45,7 @@ function show() {
 }
 
 describe("NWC Connections", () => {
-  it("shows a table of names and IDs with rename and remove, and no add button", async () => {
+  it("shows names and IDs with a row menu, last used, and no add button", async () => {
     listed.mockResolvedValue(page([row], 1, 0));
     renamed.mockResolvedValue({ success: true, ...row, name: "Renamed wallet" });
     removed.mockResolvedValue({ success: true, id: row.id, removed: true });
@@ -55,20 +55,30 @@ describe("NWC Connections", () => {
     expect(screen.getByText("New NWC connections are added in Pricing Studio on iPhone or iPad.")).toBeInTheDocument();
     expect(screen.getByText("Agent wallet")).toBeInTheDocument();
     expect(screen.getByText(row.id)).toBeInTheDocument();
+    expect(screen.getByText(/Last used:/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /add/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
-    const field = screen.getByLabelText("NWC entry name");
+    fireEvent.click(screen.getByRole("button", { name: "NWC connection actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    const field = screen.getByLabelText("NWC connection name");
     fireEvent.change(field, { target: { value: "Renamed wallet" } });
     listed.mockResolvedValue(page([{ ...row, name: "Renamed wallet" }], 1, 0));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(renamed).toHaveBeenCalledWith(row.id, "Renamed wallet"));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
-    expect(screen.getByText(/Pricing Studio will delete that connection from the iOS Keychain/i)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "NWC connection actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+    expect(screen.getByText(/Pricing Studio on iPhone or iPad will delete that connection from the iOS Keychain/i)).toBeInTheDocument();
     listed.mockResolvedValue(page([], 0, 0));
-    fireEvent.click(screen.getByRole("button", { name: "Remove entry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove connection" }));
     await waitFor(() => expect(removed).toHaveBeenCalledWith(row.id));
+  });
+
+  it("shows an empty state that points to Pricing Studio on iPhone or iPad", async () => {
+    listed.mockResolvedValue(page([], 0, 0));
+    show();
+    expect(await screen.findByRole("heading", { name: "No NWC connections yet" })).toBeInTheDocument();
+    expect(screen.getByText(/Add an NWC connection in Pricing Studio on iPhone or iPad/)).toBeInTheDocument();
   });
 
   it("requests the displayed page and moves to the next page", async () => {

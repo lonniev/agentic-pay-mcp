@@ -158,17 +158,18 @@ by any other key is rejected.
 
 6. **Zero custody.** The broker never stores NWC URIs, wallet secrets,
    macaroons, or private keys. Tables hold invoice metadata, policy caps,
-   receipts (including the preimage that proves payment), NWC entry IDs and
+   receipts (including the preimage that proves payment), NWC connection IDs and
    names, and pairings. Paying happens in the patron's wallet, in the Pricing
-   Studio Watch app or by QR on the frontend.
+   Studio Watch app, Pricing Studio on iPhone or iPad, or by QR on the frontend.
 
 7. **Policy kill switch.** Each patron has a default `paused`,
-   `max_sats_per_request`, and `max_requests_per_hour`. Each pairing of one
-   Tollbooth DPYC MCP and one NWC entry has its own copy of those three
+   `max_sats_per_request`, and `max_requests_per_hour`. `max_sats_per_request`
+   is a single-invoice cap, not a cumulative budget. Each pairing of one
+   Tollbooth DPYC MCP and one NWC connection has its own copy of those three
    settings, plus `approval_wait_seconds` (default 120, range 10–600). A
    request whose `origin_mcp` matches a pairing uses that pairing's policy
    and hourly count. A request with no matching pairing keeps the
-   patron-level policy. A paused policy cannot open a new spending
+   default policy. A paused policy cannot open a new spending
    request. Caps are enforced on the server-decoded amount.
 
 8. **Hands-free approval wait.** After `agentic_pay_request_payment`, the
@@ -204,11 +205,11 @@ by any other key is rejected.
 | `agentic_pay_list_pending_requests` | Active pending rows with `bolt11` for `InvoiceQr` / `payLink`. |
 | `agentic_pay_submit_manual_preimage` | Patron settles from the frontend after paying by QR. |
 | `agentic_pay_cancel_request` | Cancel a pending request. |
-| `agentic_pay_get_policy` / `agentic_pay_set_policy` | Patron-level caps and the service pause switch. |
-| `agentic_pay_sync_nwc_entries` | Replace this patron's NWC entry IDs and names. The response is a paginated list. |
-| `agentic_pay_list_nwc_entries` | Paginated NWC IDs and names, plus a page of IDs removed on the frontend. |
+| `agentic_pay_get_policy` / `agentic_pay_set_policy` | Default policy caps and the service pause switch. |
+| `agentic_pay_sync_nwc_entries` | Replace this patron's NWC connection IDs and names. The response is a paginated list. |
+| `agentic_pay_list_nwc_entries` | Paginated NWC connection IDs and names, plus a page of IDs removed on the frontend. |
 | `agentic_pay_rename_nwc_entry` / `agentic_pay_remove_nwc_entry` | Frontend rename and remove. There is no frontend create tool. |
-| `agentic_pay_list_pairings` / `agentic_pay_save_pairing` / `agentic_pay_remove_pairing` | Pair one Tollbooth DPYC MCP with one NWC entry. `save_pairing` resolves an npub, NIP-05 address, frontend URL, or MCP URL to the service name. |
+| `agentic_pay_list_pairings` / `agentic_pay_save_pairing` / `agentic_pay_remove_pairing` | Pair one Tollbooth DPYC MCP with one NWC connection. `save_pairing` resolves an npub, NIP-05 address, frontend URL, or MCP URL to the service name. |
 | `agentic_pay_set_pairing_policy` | Caps, pause, and approval wait for one pairing. |
 | `agentic_pay_test_watch_ping` | Non-spending `dry_run` Courier ping. |
 

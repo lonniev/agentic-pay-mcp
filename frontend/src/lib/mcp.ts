@@ -89,22 +89,38 @@ export async function listPendingRequests(): Promise<ListPendingResult> {
   return refuse(await callTool<ListPendingResult>("list_pending_requests"), "list_pending_requests");
 }
 
-export async function listReceipts(limit = 100, offset = 0, status?: string): Promise<ListReceiptsResult> {
-  const args: Record<string, unknown> = { limit, offset };
-  if (status) args.status = status;
-  return refuse(await callTool<ListReceiptsResult>("list_receipts", args), "list_receipts");
+export interface ListReceiptsArgs {
+  limit?: number;
+  offset?: number;
+  status?: string;
+  origin_mcp?: string;
+  search?: string;
+  created_from?: number;
+  created_to?: number;
+  sort?: string;
+  direction?: string;
 }
 
-/** Every history row, paged by the server 100 at a time. */
-export async function listAllReceipts(): Promise<PaymentRequestRow[]> {
-  const first = await listReceipts(100, 0);
-  const rows = [...first.rows];
-  while (rows.length < first.total) {
-    const next = await listReceipts(100, rows.length);
-    if (!next.rows.length) break;
-    rows.push(...next.rows);
+export async function listReceipts(
+  limitOrArgs: number | ListReceiptsArgs = 20,
+  offset = 0,
+  status?: string,
+): Promise<ListReceiptsResult> {
+  const args: Record<string, unknown> =
+    typeof limitOrArgs === "number"
+      ? { limit: limitOrArgs, offset }
+      : { limit: limitOrArgs.limit ?? 20, offset: limitOrArgs.offset ?? 0 };
+  const extra = typeof limitOrArgs === "number" ? { status } : limitOrArgs;
+  if (extra.status) args.status = extra.status;
+  if (typeof limitOrArgs !== "number") {
+    if (limitOrArgs.origin_mcp) args.origin_mcp = limitOrArgs.origin_mcp;
+    if (limitOrArgs.search) args.search = limitOrArgs.search;
+    if (limitOrArgs.created_from !== undefined) args.created_from = limitOrArgs.created_from;
+    if (limitOrArgs.created_to !== undefined) args.created_to = limitOrArgs.created_to;
+    if (limitOrArgs.sort) args.sort = limitOrArgs.sort;
+    if (limitOrArgs.direction) args.direction = limitOrArgs.direction;
   }
-  return rows;
+  return refuse(await callTool<ListReceiptsResult>("list_receipts", args), "list_receipts");
 }
 
 export async function submitManualPreimage(requestId: string, preimage: string): Promise<StatusResult> {
@@ -149,6 +165,7 @@ export interface NwcEntryRow {
   id: string;
   name: string;
   updated_at: number;
+  last_used?: number | null;
 }
 
 export interface ListNwcResult {
@@ -176,6 +193,7 @@ export interface PairingRow {
   approval_wait_seconds: number;
   created_at: number;
   updated_at: number;
+  last_used?: number | null;
 }
 
 export interface ListPairingsResult {
@@ -194,7 +212,7 @@ export async function listNwcEntries(limit = 20, offset = 0): Promise<ListNwcRes
   );
 }
 
-/** A pairing chooser needs every current NWC entry, so it reads successive pages. */
+/** A pairing chooser needs every current NWC connection, so it reads successive pages. */
 export async function readNwcEntryChoices(): Promise<NwcEntryRow[]> {
   const rows: NwcEntryRow[] = [];
   let offset = 0;

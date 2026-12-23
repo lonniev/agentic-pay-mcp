@@ -36,7 +36,9 @@ describe("Setup", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("heading", { name: "NWC Connections" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByRole("heading", { name: "Pair an MCP with an NWC entry" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pair an MCP with an NWC connection" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pair" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "120" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Wait (s)")).toHaveValue(120);
   });
 });

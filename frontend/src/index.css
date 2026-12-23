@@ -123,4 +123,36 @@ body {
   .muted {
     color: var(--tb-muted);
   }
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.5rem;
+    padding: 0.1rem 0.55rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge-pending {
+    background: color-mix(in srgb, #c4841d 18%, var(--tb-surface));
+    color: #8a5a10;
+  }
+  .badge-paid {
+    background: color-mix(in srgb, var(--tb-ok) 18%, var(--tb-surface));
+    color: var(--tb-ok);
+  }
+  .badge-denied,
+  .badge-failed {
+    background: color-mix(in srgb, #b42318 16%, var(--tb-surface));
+    color: #b42318;
+  }
+  .badge-expired,
+  .badge-cancelled {
+    background: var(--tb-surface-2);
+    color: var(--tb-muted);
+  }
+  .badge-paused {
+    background: color-mix(in srgb, #b42318 16%, var(--tb-surface));
+    color: #b42318;
+  }
 }

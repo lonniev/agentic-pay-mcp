@@ -332,6 +332,18 @@ async def _check_payment_status_once(
     return _status_result(row, receipt), row.origin_mcp
 
 
+HISTORY_STATUSES = {"pending", "paid", "denied", "expired", "failed", "cancelled"}
+HISTORY_SORTS = {"when", "amount", "status", "origin", "description"}
+
+
+def _optional_unix(value: int | None, *, field: str) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise PaymentError(f"{field} must be a non-negative unix timestamp")
+    return value
+
+
 async def list_receipts(
     store: PaymentStore,
     *,
@@ -339,6 +351,12 @@ async def list_receipts(
     limit: int = 20,
     offset: int = 0,
     status: str | None = None,
+    origin_mcp: str | None = None,
+    search: str | None = None,
+    created_from: int | None = None,
+    created_to: int | None = None,
+    sort: str | None = None,
+    direction: str | None = None,
 ) -> dict[str, Any]:
     patron = require_npub(npub)
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
@@ -347,11 +365,34 @@ async def list_receipts(
         raise PaymentError("offset must be a non-negative integer")
     limit = min(limit, MAX_PAGE)
     if status is not None and status != "":
-        if status not in {"pending", "paid", "denied", "expired", "failed", "cancelled"}:
+        if status not in HISTORY_STATUSES:
             raise PaymentError("status filter is not a known request status")
     else:
         status = None
-    total, rows = await store.list_history(patron, limit=limit, offset=offset, status=status)
+    origin = clip_origin(origin_mcp) if origin_mcp else None
+    needle = search.strip() if isinstance(search, str) and search.strip() else None
+    if sort is not None and sort != "":
+        if sort not in HISTORY_SORTS:
+            raise PaymentError("sort is not a known receipt column")
+    else:
+        sort = None
+    if direction is not None and direction != "":
+        if direction not in {"asc", "desc"}:
+            raise PaymentError("direction must be asc or desc")
+    else:
+        direction = None
+    total, rows = await store.list_history(
+        patron,
+        limit=limit,
+        offset=offset,
+        status=status,
+        origin_mcp=origin,
+        search=needle,
+        created_from=_optional_unix(created_from, field="created_from"),
+        created_to=_optional_unix(created_to, field="created_to"),
+        sort=sort,
+        direction=direction,
+    )
     return {"success": True, "total": total, "limit": limit, "offset": offset, "rows": rows}
 
 

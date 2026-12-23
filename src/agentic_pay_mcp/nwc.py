@@ -1,4 +1,4 @@
-"""Patron NWC entry IDs and names. Connection strings are never stored."""
+"""Patron NWC connection IDs and names. Connection secrets are never stored."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def reject_connection_material(value: str, *, field: str) -> str:
     if not isinstance(value, str):
         raise PaymentError(f"{field} must be a string")
     if _CONNECTION.search(value):
-        raise PaymentError(f"{field} must not contain an NWC connection string")
+        raise PaymentError(f"{field} must not contain an NWC connection secret")
     return value
 
 
@@ -138,17 +138,45 @@ async def list_nwc_entries(
     total, rows = await store.list_nwc_entries(patron, limit=limit, offset=offset)
     removed = await store.list_nwc_removed(patron)
     removed_page = removed[removed_offset : removed_offset + removed_limit]
+    last_used = await _nwc_last_used(store, patron)
+    decorated = []
+    for row in rows:
+        item = row.to_dict()
+        item["last_used"] = last_used.get(row.entry_id)
+        decorated.append(item)
     return {
         "success": True,
         "total": total,
         "limit": limit,
         "offset": offset,
-        "rows": [row.to_dict() for row in rows],
+        "rows": decorated,
         "removed_ids": removed_page,
         "removed_total": len(removed),
         "removed_limit": removed_limit,
         "removed_offset": removed_offset,
     }
+
+
+async def _nwc_last_used(store: PaymentStore, patron: str) -> dict[str, int]:
+    """Latest payment-request time for each NWC connection, via its pairings."""
+    used_by_origin = await store.last_used_by_origin(patron)
+    last_used: dict[str, int] = {}
+    offset = 0
+    while True:
+        _total, pairings = await store.list_pairings(patron, limit=MAX_PAGE, offset=offset)
+        if not pairings:
+            break
+        for pairing in pairings:
+            stamp = used_by_origin.get(pairing.origin_mcp)
+            if stamp is None:
+                continue
+            previous = last_used.get(pairing.nwc_entry_id, 0)
+            if stamp > previous:
+                last_used[pairing.nwc_entry_id] = stamp
+        offset += len(pairings)
+        if len(pairings) < MAX_PAGE:
+            break
+    return last_used
 
 
 async def rename_nwc_entry(
@@ -165,7 +193,7 @@ async def rename_nwc_entry(
     new_name = require_entry_name(name)
     existing = await store.get_nwc_entry(patron, wanted)
     if existing is None:
-        raise PaymentError("unknown NWC entry")
+        raise PaymentError("unknown NWC connection")
     stored = await store.upsert_nwc_entry(
         NwcEntry(patron_npub=patron, entry_id=wanted, name=new_name, updated_at=clock)
     )
@@ -185,7 +213,7 @@ async def remove_nwc_entry(
     existing = await store.get_nwc_entry(patron, wanted)
     removed = await store.list_nwc_removed(patron)
     if existing is None and wanted not in removed:
-        raise PaymentError("unknown NWC entry")
+        raise PaymentError("unknown NWC connection")
     if existing is not None:
         await store.delete_nwc_entry(patron, wanted)
     await store.mark_nwc_removed(patron, wanted, removed_at=clock)

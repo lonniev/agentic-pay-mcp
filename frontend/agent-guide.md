@@ -9,7 +9,8 @@ What a person gets:
 - **A human decision.** Approve in the Pricing Studio Watch app, pay by QR and paste the preimage, or cancel.
 - **Receipts.** A sortable history of every request.
 - **Caps and a pause switch.** Pairings holds the default policy and each pairing's maximum sats per request, maximum requests per hour, and pause.
-- **NWC Connections.** Names and IDs of NWC entries. Connection strings stay in Pricing Studio on iPhone or iPad.
+- **NWC Connections.** Names and IDs of NWC connections. Connection secrets stay in Pricing Studio on iPhone or iPad.
+- **Credits.** Tollbooth `api_sats` for this operator, separate from the isolated sub-wallet that pays invoices.
 - **Zero custody.** NWC URIs and wallet secrets stay in the person's iOS Keychain. The server stores none of them.
 
 A good one-line pitch: *"Your agent asks. You approve. Your wallet pays."*
