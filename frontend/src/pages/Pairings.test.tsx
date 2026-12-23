@@ -111,6 +111,9 @@ describe("Pairings", () => {
     expect(screen.getAllByText("≤ 50 sats/req · 2/hr · 45s").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Paused").length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Wait (s)")).toHaveValue(120);
+    expect(
+      screen.getByText("How long you want to give yourself to respond. Separate from the Lightning invoice expiry."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Default policy" })).toBeInTheDocument();
     expect(screen.getByText("≤ 100,000 sats/req · 30/hr · 120s")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Receipts" })[0]).toHaveAttribute(

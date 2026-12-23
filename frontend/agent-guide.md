@@ -19,7 +19,7 @@ A good one-line pitch: *"Your agent asks. You approve. Your wallet pays."*
 
 `tools/list` and each tool's description carry the arguments.
 Prove the patron npub, then call `agentic_pay_request_payment` with a BOLT11 invoice.
-Do not ask the person to reply or confirm in chat after that call. Call `agentic_pay_check_payment_status` immediately with `wait_seconds` set to the returned `approval_wait_seconds` (default 120). Each check waits on the server for at most 25 seconds and returns as soon as the signed reply arrives. If `status` is still `pending` and `remaining_wait_seconds` is greater than 0, call `agentic_pay_check_payment_status` again immediately with that remaining wait. Keep polling until the request is paid, denied, expired, failed or cancelled, then proceed with the returned preimage when it is paid.
+Do not ask the person to reply or confirm in chat after that call. `approval_wait_seconds` is how long the patron wants to give themselves to respond (default 120). The Lightning invoice `expires_at` is a separate timeout. Call `agentic_pay_check_payment_status` immediately with `wait_seconds` set to `min(25, remaining_wait_seconds)`. Each check waits on the server for at most 25 seconds and returns as soon as the signed reply arrives. `remaining_wait_seconds` counts down from request creation plus `approval_wait_seconds`, clamped to invoice `expires_at`. If `status` is still `pending` and `remaining_wait_seconds` is greater than 0, call `agentic_pay_check_payment_status` again immediately. When `remaining_wait_seconds` is 0 and `status` is still `pending`, stop looping and tell the person the wait window ended; the invoice stays pending until `expires_at`. Proceed with the returned preimage when the request is paid.
 
 ## Pages
 

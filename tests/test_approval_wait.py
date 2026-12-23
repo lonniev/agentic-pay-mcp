@@ -14,12 +14,16 @@ ENTRY_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 
 class _FakeClock:
-    def __init__(self) -> None:
+    def __init__(self, unix: int) -> None:
         self.t = 0.0
+        self.unix0 = unix
         self.sleeps: list[float] = []
 
     def monotonic(self) -> float:
         return self.t
+
+    def now(self) -> int:
+        return self.unix0 + int(self.t)
 
     async def sleep(self, seconds: float) -> None:
         self.sleeps.append(seconds)
@@ -110,7 +114,7 @@ async def test_wait_seconds_returns_as_soon_as_the_reply_arrives(store, courier,
     key, npub = patron
     minted = mint_invoice()
     opened = await service.request_payment(store, courier, npub=npub, bolt11=minted.bolt11)
-    clock = _FakeClock()
+    clock = _FakeClock(int(minted.expires_at) - 3600)
 
     async def sleep_then_reply(seconds: float) -> None:
         await clock.sleep(seconds)
@@ -132,6 +136,7 @@ async def test_wait_seconds_returns_as_soon_as_the_reply_arrives(store, courier,
         npub=npub,
         request_id=opened["request_id"],
         wait_seconds=20,
+        now=clock.now,
         sleep=sleep_then_reply,
         monotonic=clock.monotonic,
     )
@@ -145,34 +150,43 @@ async def test_wait_seconds_returns_as_soon_as_the_reply_arrives(store, courier,
 async def test_wait_seconds_times_out_pending_and_reports_remaining(store, courier, patron):
     _key, npub = patron
     minted = mint_invoice()
-    opened = await service.request_payment(store, courier, npub=npub, bolt11=minted.bolt11)
-    clock = _FakeClock()
+    created = int(minted.expires_at) - 3600
+    opened = await service.request_payment(
+        store, courier, npub=npub, bolt11=minted.bolt11, now=created,
+    )
+    clock = _FakeClock(created)
     status = await service.check_payment_status(
         store,
         courier,
         npub=npub,
         request_id=opened["request_id"],
         wait_seconds=6,
+        now=clock.now,
         sleep=clock.sleep,
         monotonic=clock.monotonic,
     )
     assert status["status"] == "pending"
-    assert status["remaining_wait_seconds"] == 0
+    assert status["remaining_wait_seconds"] == 114
     assert clock.t == 6
     assert "Do not ask the user to reply or confirm in chat" in status["next_action"]
+    assert "wait_seconds=25" in status["next_action"]
 
 
 async def test_wait_seconds_caps_each_call_at_25_and_asks_to_poll_again(store, courier, patron):
     _key, npub = patron
     minted = mint_invoice()
-    opened = await service.request_payment(store, courier, npub=npub, bolt11=minted.bolt11)
-    clock = _FakeClock()
+    created = int(minted.expires_at) - 3600
+    opened = await service.request_payment(
+        store, courier, npub=npub, bolt11=minted.bolt11, now=created,
+    )
+    clock = _FakeClock(created)
     status = await service.check_payment_status(
         store,
         courier,
         npub=npub,
         request_id=opened["request_id"],
         wait_seconds=120,
+        now=clock.now,
         sleep=clock.sleep,
         monotonic=clock.monotonic,
     )
@@ -181,27 +195,203 @@ async def test_wait_seconds_caps_each_call_at_25_and_asks_to_poll_again(store, c
     assert status["remaining_wait_seconds"] == 95
     assert status["wait_seconds_per_call"] == 25
     assert clock.t == 25
-    assert "wait_seconds=95" in status["next_action"]
+    assert "wait_seconds=25" in status["next_action"]
     assert "Do not ask the user to reply or confirm in chat" in status["next_action"]
 
 
 async def test_zero_wait_seconds_returns_immediately_for_frontend_polls(store, courier, patron):
     _key, npub = patron
     minted = mint_invoice()
-    opened = await service.request_payment(store, courier, npub=npub, bolt11=minted.bolt11)
-    clock = _FakeClock()
+    created = int(minted.expires_at) - 3600
+    opened = await service.request_payment(
+        store, courier, npub=npub, bolt11=minted.bolt11, now=created,
+    )
+    clock = _FakeClock(created)
     status = await service.check_payment_status(
         store,
         courier,
         npub=npub,
         request_id=opened["request_id"],
         wait_seconds=0,
+        now=created,
         sleep=clock.sleep,
         monotonic=clock.monotonic,
     )
     assert status["status"] == "pending"
     assert clock.sleeps == []
     assert status["remaining_wait_seconds"] == 120
+
+
+async def test_remaining_wait_counts_down_from_created_at_when_wait_seconds_is_zero(
+    store, courier, patron,
+):
+    _key, npub = patron
+    await _pair(store, npub, wait=90)
+    minted = mint_invoice()
+    created = int(minted.expires_at) - 3600
+    opened = await service.request_payment(
+        store, courier, npub=npub, bolt11=minted.bolt11, origin_mcp="schwab-mcp", now=created,
+    )
+    status = await service.check_payment_status(
+        store, courier, npub=npub, request_id=opened["request_id"], wait_seconds=0, now=created + 25,
+    )
+    assert status["status"] == "pending"
+    assert status["approval_wait_seconds"] == 90
+    assert status["remaining_wait_seconds"] == 65
+    assert "wait_seconds=25" in status["next_action"]
+    assert "Do not ask the user to reply or confirm in chat" in status["next_action"]
+
+
+async def test_remaining_wait_counts_down_from_created_at_when_wait_seconds_is_positive(
+    store, courier, patron,
+):
+    _key, npub = patron
+    minted = mint_invoice()
+    created = int(minted.expires_at) - 3600
+    opened = await service.request_payment(
+        store, courier, npub=npub, bolt11=minted.bolt11, now=created,
+    )
+    clock = _FakeClock(created + 40)
+    status = await service.check_payment_status(
+        store,
+        courier,
+        npub=npub,
+        request_id=opened["request_id"],
+        wait_seconds=10,
+        now=clock.now,
+        sleep=clock.sleep,
+        monotonic=clock.monotonic,
+    )
+    assert status["status"] == "pending"
+    assert status["remaining_wait_seconds"] == 70
+    assert clock.t == 10
+    assert "wait_seconds=25" in status["next_action"]
+
+
+async def test_remaining_wait_clamps_to_zero_after_approval_window_while_invoice_stays_pending(
+    store, courier, patron,
+):
+    _key, npub = patron
+    await _pair(store, npub, wait=30)
+    minted = mint_invoice(expiry_seconds=900)
+    created = int(minted.expires_at) - 900
+    opened = await service.request_payment(
+        store, courier, npub=npub, bolt11=minted.bolt11, origin_mcp="schwab-mcp", now=created,
+    )
+    clock = _FakeClock(created + 30)
+    status = await service.check_payment_status(
+        store,
+        courier,
+        npub=npub,
+        request_id=opened["request_id"],
+        wait_seconds=25,
+        now=clock.now,
+        sleep=clock.sleep,
+        monotonic=clock.monotonic,
+    )
+    assert status["status"] == "pending"
+    assert status["remaining_wait_seconds"] == 0
+    assert clock.sleeps == []
+    assert "approval_wait_seconds" in status["next_action"]
+    assert "elapsed" in status["next_action"]
+    assert "expires_at=" in status["next_action"]
+    assert "Stop looping" in status["next_action"]
+    assert "Do not ask the user to reply or confirm in chat" not in status["next_action"]
+
+    later = await service.check_payment_status(
+        store, courier, npub=npub, request_id=opened["request_id"], wait_seconds=0, now=created + 120,
+    )
+    assert later["status"] == "pending"
+    assert later["remaining_wait_seconds"] == 0
+    row = await store.get_request(npub, opened["request_id"])
+    assert row is not None
+    assert row.status == "pending"
+
+
+async def test_remaining_wait_clamps_to_invoice_expiry_when_invoice_expires_sooner(
+    store, courier, patron,
+):
+    _key, npub = patron
+    minted = mint_invoice(expiry_seconds=40)
+    created = int(minted.expires_at) - 40
+    opened = await service.request_payment(
+        store, courier, npub=npub, bolt11=minted.bolt11, now=created,
+    )
+    assert opened["approval_wait_seconds"] == 120
+    assert opened["remaining_wait_seconds"] == 40
+    status = await service.check_payment_status(
+        store, courier, npub=npub, request_id=opened["request_id"], wait_seconds=0, now=created + 10,
+    )
+    assert status["status"] == "pending"
+    assert status["remaining_wait_seconds"] == 30
+
+
+async def test_late_approval_after_wait_window_is_collected_without_sleeping(
+    store, courier, patron,
+):
+    key, npub = patron
+    minted = mint_invoice(expiry_seconds=900)
+    created = int(minted.expires_at) - 900
+    opened = await service.request_payment(
+        store, courier, npub=npub, bolt11=minted.bolt11, now=created,
+    )
+    courier.put_reply(
+        npub,
+        opened["request_id"],
+        sign_response(
+            key,
+            request_id=opened["request_id"],
+            decision="approved",
+            payment_hash=minted.payment_hash,
+            preimage=minted.preimage,
+        ),
+    )
+    clock = _FakeClock(created + 180)
+    status = await service.check_payment_status(
+        store,
+        courier,
+        npub=npub,
+        request_id=opened["request_id"],
+        wait_seconds=25,
+        now=clock.now,
+        sleep=clock.sleep,
+        monotonic=clock.monotonic,
+    )
+    assert status["status"] == "paid"
+    assert status["preimage"] == minted.preimage
+    assert clock.sleeps == []
+    assert status["remaining_wait_seconds"] == 0
+
+
+async def test_request_expires_only_when_invoice_expires_at_passes(store, courier, patron):
+    _key, npub = patron
+    minted = mint_invoice(expiry_seconds=900)
+    created = int(minted.expires_at) - 900
+    opened = await service.request_payment(
+        store, courier, npub=npub, bolt11=minted.bolt11, now=created,
+    )
+    still_pending = await service.check_payment_status(
+        store,
+        courier,
+        npub=npub,
+        request_id=opened["request_id"],
+        wait_seconds=0,
+        now=created + 120,
+    )
+    assert still_pending["status"] == "pending"
+    assert still_pending["remaining_wait_seconds"] == 0
+
+    expired = await service.check_payment_status(
+        store,
+        courier,
+        npub=npub,
+        request_id=opened["request_id"],
+        wait_seconds=0,
+        now=minted.expires_at,
+    )
+    assert expired["status"] == "expired"
+    assert expired["remaining_wait_seconds"] == 0
+    assert "expired" in expired["next_action"]
 
 
 async def test_wait_seconds_rejects_invalid_values(store, courier, patron):

@@ -67,8 +67,11 @@ watch a request without paying twice for the answer.
 5. The calling agent polls `agentic_pay_check_payment_status` with
    `wait_seconds` and does not ask the patron to reply in chat. Each call
    waits on the server for at most 25 seconds and returns as soon as the
-   signed reply arrives. An `approved` decision is recorded only when the
-   preimage hashes to the stored payment hash.
+   signed reply arrives. `approval_wait_seconds` is the patron response wait
+   window; Lightning invoice `expires_at` is a separate timeout. The request
+   stays pending until the patron responds, cancels, or `expires_at` passes.
+   An `approved` decision is recorded only when the preimage hashes to the
+   stored payment hash.
 6. If the patron paid by QR instead, `agentic_pay_submit_manual_preimage`
    performs the same hash check.
 
@@ -76,7 +79,8 @@ Default policy: `max_sats_per_request=100000`, `max_requests_per_hour=30`,
 `paused=false`. The Pairings page holds that default policy below the pairing
 list. A payment request whose `origin_mcp` matches a pairing uses
 that pairing's caps, hourly count, pause, and `approval_wait_seconds`
-(default 120). A request with no matching pairing keeps the default
+(default 120, the patron response wait window, separate from invoice
+expiry). A request with no matching pairing keeps the default
 policy, which is the behavior existing patrons already have. `agentic_pay_save_pairing` accepts an MCP service name, an
 operator npub, a NIP-05 address, a frontend URL, or an add-connector MCP URL,
 and stores the MCP service name.

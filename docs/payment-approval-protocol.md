@@ -152,9 +152,12 @@ by any other key is rejected.
    paid receipt, or the existing pending request, and does **not** send a
    second Courier DM.
 
-5. **TTL / expiry.** A pending request expires at the invoice `expires_at`
-   (or the ping TTL for a dry run). After that, status becomes `expired` and
-   a late approval is refused.
+5. **TTL / expiry.** A pending request stays `pending` until the patron
+   responds, cancels, or the Lightning invoice `expires_at` passes (or the
+   ping TTL for a dry run). `approval_wait_seconds` is a separate patron
+   response wait window and does **not** mark the request `expired`. After
+   invoice `expires_at`, status becomes `expired` and a late approval is
+   refused.
 
 6. **Zero custody.** The broker never stores NWC URIs, wallet secrets,
    macaroons, or private keys. Tables hold invoice metadata, policy caps,
@@ -166,11 +169,13 @@ by any other key is rejected.
    `max_sats_per_request`, and `max_requests_per_hour`. `max_sats_per_request`
    is a single-invoice cap, not a cumulative budget. Each pairing of one
    Tollbooth DPYC MCP and one NWC connection has its own copy of those three
-   settings, plus `approval_wait_seconds` (default 120, range 10–600). A
-   request whose `origin_mcp` matches a pairing uses that pairing's policy
-   and hourly count. A request with no matching pairing keeps the
-   default policy. A paused policy cannot open a new spending
-   request. Caps are enforced on the server-decoded amount.
+   settings, plus `approval_wait_seconds` (default 120, range 10–600): how
+   long the patron wants to give themselves to respond. That wait window is
+   separate from the Lightning invoice `expires_at`. A request whose
+   `origin_mcp` matches a pairing uses that pairing's policy and hourly
+   count. A request with no matching pairing keeps the default policy. A
+   paused policy cannot open a new spending request. Caps are enforced on
+   the server-decoded amount.
 
 8. **Hands-free approval wait.** After `agentic_pay_request_payment`, the
    calling agent polls `agentic_pay_check_payment_status` and does not ask
@@ -180,9 +185,14 @@ by any other key is rejected.
    waits at most 25 seconds so MCP clients and gateways do not time out.
    Horizon's hosted request window is 170 seconds, which is longer than 120,
    but many clients time out a silent tool call around 30–60 seconds and
-   Horizon does not stream keepalive bytes. The response carries
-   `remaining_wait_seconds` and `next_action` so the agent can call again
-   until the pairing window ends.
+   Horizon does not stream keepalive bytes. `remaining_wait_seconds` counts
+   down from `created_at + approval_wait_seconds` and is clamped to invoice
+   `expires_at` if the invoice expires sooner. While status is `pending` and
+   `remaining_wait_seconds` is greater than 0, `next_action` tells the agent
+   to keep polling. When `remaining_wait_seconds` is 0 and the invoice is
+   still live, `next_action` tells the agent to stop looping and inform the
+   patron: the wait window ended, and the request stays `pending` until
+   `expires_at`.
 
 ## Request status
 

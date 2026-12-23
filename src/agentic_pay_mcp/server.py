@@ -54,13 +54,16 @@ mcp = FastMCP(
         "agentic_pay_check_payment_status collects the signed reply from the patron approving "
         "in the Pricing Studio Watch app or Pricing Studio on iPhone or iPad.\n"
         "After agentic_pay_request_payment, do not ask the user to reply or confirm in chat. "
-        "Call agentic_pay_check_payment_status immediately with wait_seconds set to the "
-        "returned approval_wait_seconds, and keep polling until status leaves pending "
-        "(paid, denied, expired, failed, or cancelled). Each check waits on the server "
-        "for at most wait_seconds_per_call seconds and returns remaining_wait_seconds. "
-        "When remaining_wait_seconds is greater than 0 and status is still pending, call "
-        "agentic_pay_check_payment_status again immediately with that remaining wait. "
-        "When status is paid, proceed with the returned preimage.\n"
+        "approval_wait_seconds is how long the patron wants to give themselves to respond "
+        "(default 120). The Lightning invoice expires_at is a separate timeout, often about "
+        "15 minutes. Call agentic_pay_check_payment_status immediately with wait_seconds set "
+        "to min(wait_seconds_per_call, remaining_wait_seconds), and keep polling while status "
+        "is pending and remaining_wait_seconds is greater than 0. Each check waits on the "
+        "server for at most wait_seconds_per_call seconds and returns remaining_wait_seconds "
+        "counted down from created_at plus approval_wait_seconds, clamped to expires_at. "
+        "When remaining_wait_seconds is 0 and status is still pending, stop looping: the "
+        "patron wait window ended, but the invoice stays pending until expires_at. Tell the "
+        "patron clearly. When status is paid, proceed with the returned preimage.\n"
         "agentic_pay_list_pending_requests returns open invoices for QR payment.\n"
         "agentic_pay_submit_manual_preimage settles a request the patron paid by QR.\n"
         "agentic_pay_list_receipts is the paginated history.\n"
@@ -68,7 +71,8 @@ mcp = FastMCP(
         "agentic_pay_sync_nwc_entries / agentic_pay_list_nwc_entries store NWC connection IDs and names.\n"
         "agentic_pay_rename_nwc_entry / agentic_pay_remove_nwc_entry serve the Agentic Pay frontend.\n"
         "agentic_pay_list_pairings / agentic_pay_save_pairing associate a Tollbooth DPYC MCP with an NWC connection.\n"
-        "Each pairing stores approval_wait_seconds (default 120) for the hands-free approval wait.\n"
+        "Each pairing stores approval_wait_seconds (default 120): the patron response wait "
+        "window, separate from the Lightning invoice expires_at.\n"
         "agentic_pay_test_watch_ping sends a non-spending dry-run Courier ping.\n"
         "The broker never stores NWC URIs, wallet secrets, macaroons, or private keys.\n\n"
         "## Onboarding\n"
@@ -314,10 +318,14 @@ async def request_payment(
     or paid receipt and does not send another Courier DM.
 
     Do not ask the user to reply or confirm in chat after this call.
-    Call agentic_pay_check_payment_status immediately with the returned
-    request_id and wait_seconds set to approval_wait_seconds (default 120).
-    Keep polling until status leaves pending, then proceed with the preimage
-    when status is paid.
+    approval_wait_seconds is the patron response wait window (default 120).
+    The Lightning invoice expires_at is a separate timeout. Call
+    agentic_pay_check_payment_status immediately with the returned request_id
+    and wait_seconds set to min(25, remaining_wait_seconds). Keep polling
+    while status is pending and remaining_wait_seconds is greater than 0.
+    When remaining_wait_seconds is 0 and status is still pending, stop
+    looping and tell the patron the wait window ended; the invoice stays
+    pending until expires_at. Proceed with the preimage when status is paid.
 
     Args:
         bolt11: Lightning invoice the patron is asked to pay.
@@ -343,17 +351,23 @@ async def check_payment_status(
     the response includes the preimage after sha256(preimage) is checked
     against the invoice payment hash.
 
-    Do not ask the user to reply or confirm in chat. Pass wait_seconds from
-    the pairing approval window (default 120). This call waits on the server,
-    polling Nostr relays about every 2.5 seconds, and returns as soon as a
-    signed reply arrives. Each call waits at most 25 seconds so MCP clients
-    and gateways do not time out. If status is still pending and
-    remaining_wait_seconds is greater than 0, call this tool again immediately
-    with wait_seconds set to remaining_wait_seconds.
+    Do not ask the user to reply or confirm in chat. approval_wait_seconds is
+    how long the patron wants to give themselves to respond. Invoice
+    expires_at is a separate Lightning timeout. remaining_wait_seconds counts
+    down from created_at plus approval_wait_seconds and is clamped to
+    expires_at. This call waits on the server, polling Nostr relays about
+    every 2.5 seconds, and returns as soon as a signed reply arrives. Each
+    call waits at most 25 seconds so MCP clients and gateways do not time
+    out. If status is still pending and remaining_wait_seconds is greater
+    than 0, call this tool again immediately with wait_seconds set to
+    min(25, remaining_wait_seconds). If remaining_wait_seconds is 0 and
+    status is still pending, do not keep looping: the patron wait window
+    ended, the invoice stays pending until expires_at, and a late approval
+    can still be collected with one later check.
 
     Args:
         request_id: The id returned by agentic_pay_request_payment.
-        wait_seconds: Seconds to keep collecting a signed reply. 0 returns at once.
+        wait_seconds: Seconds to keep collecting a signed reply. 0 returns at once. Each call still caps at 25 seconds, and at remaining_wait_seconds.
     """
     store, courier = await _deps()
     return await service.check_payment_status(
@@ -654,7 +668,8 @@ async def save_pairing(
     URL. The pairing is stored under the MCP service name so a payment
     request whose ``origin_mcp`` matches still finds it. A new pairing copies
     the default policy unless caps or pause are given. Approval wait
-    defaults to 120 seconds. ``nwc_entry_id`` is the ID of an NWC connection
+    defaults to 120 seconds: the patron response wait window, separate from
+    Lightning invoice expiry. ``nwc_entry_id`` is the ID of an NWC connection
     saved by Pricing Studio on iPhone or iPad.
 
     Args:
@@ -664,7 +679,7 @@ async def save_pairing(
         max_sats_per_request: Optional single-invoice cap for this pairing.
         max_requests_per_hour: Optional rolling-hour request cap for this pairing.
         paused: Optional pause switch for this pairing.
-        approval_wait_seconds: Seconds the calling agent should wait for approval (10-600, default 120).
+        approval_wait_seconds: Patron response wait window in seconds (10-600, default 120). Separate from Lightning invoice expiry.
         pairing_id: Existing pairing to update. Empty creates or updates by origin MCP.
     """
     store, _courier = await _deps()
@@ -713,7 +728,7 @@ async def set_pairing_policy(
         max_sats_per_request: Maximum decoded invoice amount this pairing will consider. Single-invoice cap, not a cumulative budget.
         max_requests_per_hour: Maximum new payment requests for this pairing in a rolling hour.
         paused: When true, new spending requests for this pairing are refused.
-        approval_wait_seconds: Seconds the calling agent should wait for approval (10-600).
+        approval_wait_seconds: Patron response wait window in seconds (10-600). Separate from Lightning invoice expiry.
     """
     store, _courier = await _deps()
     return await pairings.set_pairing_policy(
