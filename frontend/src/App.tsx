@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { BookOpen, Clock, Coins, Link2, Plug, Receipt, Settings } from "lucide-react";
 import {
@@ -9,6 +9,7 @@ import {
   useAppShell,
   useDebugLog,
   type SiteNavClassNames,
+  type SiteNavItem,
 } from "@tollbooth-dpyc/web/react";
 import Welcome from "./pages/Welcome.tsx";
 import SignIn from "./pages/SignIn.tsx";
@@ -37,7 +38,7 @@ const NAV: SiteNavClassNames = {
   menu: "absolute left-0 right-0 top-full z-40 mt-1 rounded-xl border border-[var(--tb-line)] bg-[var(--tb-surface)] p-2 shadow-lg",
   menuItem: "chip w-full justify-start",
   menuItemActive: "chip chip-on w-full justify-start",
-  end: "ml-auto flex items-center gap-2",
+  end: "ml-auto flex flex-nowrap items-center gap-2",
   account: "relative",
   accountButton: "rounded-full",
   accountMenu:
@@ -60,10 +61,55 @@ function Brand() {
   );
 }
 
+const FOLD_NAV = "(max-width: 767px)";
+
+function useFoldedNav() {
+  const [folded, setFolded] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(FOLD_NAV).matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia(FOLD_NAV);
+    const sync = () => setFolded(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+  return folded;
+}
+
+function NavPills({
+  items,
+  pathname,
+}: {
+  items: readonly SiteNavItem[];
+  pathname: string;
+}) {
+  return (
+    <ul className="flex flex-nowrap items-center gap-1">
+      {items.map((item) => {
+        const on = matchesPath(pathname, item.href);
+        return (
+          <li key={item.href}>
+            <Link
+              to={item.href}
+              className={on ? "chip chip-on" : "chip"}
+              aria-current={on ? "page" : undefined}
+            >
+              {item.icon}
+              {item.label}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function Nav() {
   const t = useT();
   const { session } = useAppShell();
   const { pathname } = useLocation();
+  const folded = useFoldedNav();
   if (!session.signedIn) {
     return (
       <header className="border-b border-[var(--tb-line)] bg-[var(--tb-surface)] px-3 py-2 sm:px-4">
@@ -84,31 +130,53 @@ function Nav() {
       </header>
     );
   }
-  const items = [
-    { href: "/pending", label: t("nav.pending"), icon: <Clock size={16} aria-hidden /> },
-    { href: "/receipts", label: t("nav.receipts"), icon: <Receipt size={16} aria-hidden /> },
-    { href: "/setup", label: t("nav.setup"), icon: <Settings size={16} aria-hidden /> },
-    { href: "/nwc", label: t("nav.nwc"), icon: <Plug size={16} aria-hidden /> },
+  const left = [
     { href: "/pairings", label: t("nav.pairings"), icon: <Link2 size={16} aria-hidden /> },
-    { href: "/wallet", label: t("nav.wallet"), icon: <Coins size={16} aria-hidden /> },
+    { href: "/nwc", label: t("nav.nwc"), icon: <Plug size={16} aria-hidden /> },
+    { href: "/receipts", label: t("nav.receipts"), icon: <Receipt size={16} aria-hidden /> },
+    { href: "/pending", label: t("nav.pending"), icon: <Clock size={16} aria-hidden /> },
+  ];
+  const right = [
     { href: "/guide", label: t("nav.guide"), icon: <BookOpen size={16} aria-hidden /> },
     { href: "/terminology", label: t("nav.terminology"), icon: <BookOpen size={16} aria-hidden /> },
+    { href: "/setup", label: t("nav.setup"), icon: <Settings size={16} aria-hidden /> },
+    { href: "/wallet", label: t("nav.wallet"), icon: <Coins size={16} aria-hidden /> },
   ];
+  const account = {
+    npub: session.npub,
+    links: [{ href: "/profile", label: t("nav.profile") }],
+    onSignOut: session.signOut,
+  };
   return (
     <header className="border-b border-[var(--tb-line)] bg-[var(--tb-surface)] px-3 py-2 sm:px-4">
-      <SiteNav
-        brand={<Brand />}
-        items={items}
-        isActive={(href) => matchesPath(pathname, href)}
-        renderLink={({ href, ...p }) => <Link to={href} {...p} />}
-        collapse="(max-width: 767px)"
-        account={{
-          npub: session.npub,
-          links: [{ href: "/profile", label: t("nav.profile") }],
-          onSignOut: session.signOut,
-        }}
-        classNames={NAV}
-      />
+      {folded ? (
+        <SiteNav
+          brand={<Brand />}
+          items={[...left, ...right]}
+          isActive={(href) => matchesPath(pathname, href)}
+          renderLink={({ href, ...p }) => <Link to={href} {...p} />}
+          collapse={FOLD_NAV}
+          account={account}
+          classNames={NAV}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Brand />
+          <nav aria-label="Main" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+            <NavPills items={left} pathname={pathname} />
+            <div className="ml-auto">
+              <NavPills items={right} pathname={pathname} />
+            </div>
+          </nav>
+          <SiteNav
+            items={[]}
+            collapse={false}
+            label="Account"
+            account={account}
+            classNames={{ ...NAV, root: "flex items-center", nav: "hidden" }}
+          />
+        </div>
+      )}
     </header>
   );
 }

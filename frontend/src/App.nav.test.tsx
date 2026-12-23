@@ -47,7 +47,7 @@ describe("navigation", () => {
     expect(within(nav).queryByRole("link", { name: "Welcome" })).not.toBeInTheDocument();
   });
 
-  it("puts NWC Connections, Pairings, Guide and Terminology in the signed-in nav", async () => {
+  it("puts payment pages on the left and setup pages on the right of the signed-in nav", async () => {
     session.signedIn = true;
     session.npub = "npub1test";
     vi.resetModules();
@@ -55,6 +55,18 @@ describe("navigation", () => {
     const { default: App } = await import("./App.tsx");
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/pairings",
+      "/nwc",
+      "/receipts",
+      "/pending",
+      "/guide",
+      "/terminology",
+      "/setup",
+      "/wallet",
+    ]);
+    expect(within(nav).getByRole("link", { name: "Pending" })).toHaveAttribute("href", "/pending");
+    expect(within(nav).getByRole("link", { name: "Setup" })).toHaveAttribute("href", "/setup");
     expect(within(nav).getByRole("link", { name: "NWC Connections" })).toHaveAttribute("href", "/nwc");
     expect(within(nav).getByRole("link", { name: "Pairings" })).toHaveAttribute("href", "/pairings");
     expect(within(nav).getByRole("link", { name: "Credits" })).toHaveAttribute("href", "/wallet");
@@ -65,5 +77,6 @@ describe("navigation", () => {
     expect(within(nav).queryByRole("link", { name: "Welcome" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Welcome" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sources" })).toHaveAttribute("href", "/sources");
+    expect(screen.getByRole("button", { name: "Account" })).toBeInTheDocument();
   });
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { formatDateTime } from "@tollbooth-dpyc/web";
-import { ChevronDown, Link2 } from "lucide-react";
+import { ChevronDown, Link2, Share2, Wallet } from "lucide-react";
 import { PageControls, QuoteScroller, RefreshButton, tourTarget, useTimezone, useTour } from "@tollbooth-dpyc/web/react";
 import { PauseSwitch } from "../components/PauseSwitch.tsx";
 import { SatsPresetNumber, WaitPresetNumber } from "../components/PresetNumber.tsx";
@@ -188,12 +188,26 @@ export default function Pairings() {
 
   return (
     <div className="page grid gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="grid gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold">{t("pairings.title")}</h1>
-          <p className="mt-1 text-sm text-[var(--tb-muted)]">{t("pairings.intro")}</p>
+          <RefreshButton onRefresh={load} busy={busy} label={t("pairings.refresh")} classNames={{ root: "chip" }} />
         </div>
-        <RefreshButton onRefresh={load} busy={busy} label={t("pairings.refresh")} classNames={{ root: "chip" }} />
+        <p className="max-w-3xl text-pretty text-sm leading-relaxed text-[var(--tb-ink)]">{t("pairings.intro")}</p>
+        <ul className="grid gap-2 md:grid-cols-2">
+          <li className="flex min-w-0 items-start gap-2.5 rounded-xl border border-[var(--tb-line)] bg-[var(--tb-surface)] px-3 py-2.5">
+            <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--tb-accent)_14%,var(--tb-surface-2))] text-[var(--tb-accent)]">
+              <Wallet size={14} aria-hidden />
+            </span>
+            <p className="min-w-0 text-pretty text-sm leading-snug text-[var(--tb-muted)]">{t("pairings.introUse")}</p>
+          </li>
+          <li className="flex min-w-0 items-start gap-2.5 rounded-xl border border-[var(--tb-line)] bg-[var(--tb-surface)] px-3 py-2.5">
+            <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--tb-accent)_14%,var(--tb-surface-2))] text-[var(--tb-accent)]">
+              <Share2 size={14} aria-hidden />
+            </span>
+            <p className="min-w-0 text-pretty text-sm leading-snug text-[var(--tb-muted)]">{t("pairings.introShare")}</p>
+          </li>
+        </ul>
       </div>
       <form
         id="pair-form"
