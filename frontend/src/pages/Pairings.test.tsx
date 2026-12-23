@@ -111,7 +111,19 @@ describe("Pairings", () => {
     show();
     expect(await screen.findByText("Reading pairings")).toBeInTheDocument();
     const quotes = pairingQuotes();
-    expect(quotes.some((quote) => screen.queryByText(quote.text))).toBe(true);
+    // QuoteScroller lays out every quote in a hidden holder to reserve height,
+    // then repeats the current line in the live region. queryByText throws on
+    // that pair; queryAllByText still proves a pairing quote is on the page.
+    const live = document.querySelector('[aria-live="polite"]');
+    expect(live).toBeTruthy();
+    expect(
+      quotes.some(
+        (quote) =>
+          Boolean(live?.textContent?.includes(quote.text)) &&
+          screen.queryAllByText(quote.text).length > 0,
+      ),
+    ).toBe(true);
+    expect(screen.queryAllByText("Austrian proverb").length).toBeGreaterThan(0);
     expect(screen.queryByText("Satoshi Nakamoto")).not.toBeInTheDocument();
     release({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
     expect(await screen.findByText("No pairings yet.")).toBeInTheDocument();
