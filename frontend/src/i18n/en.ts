@@ -263,7 +263,9 @@ export const en = {
   "nwc.removeConfirm": "Remove connection",
 
   "pairings.title": "Pairings",
-  "pairings.intro": "Each pairing associates one Tollbooth DPYC MCP with one NWC connection saved in Pricing Studio on iPhone or iPad. The default policy sits below the list.",
+  "pairings.intro": "Pairings couple your Patron's NWC configurations in PricingStudio with your Patron's tranches at specific MCPs.",
+  "pairings.introUse": "Adding a Pairing lets an agent that is your proxy with an MCP use the wallet your Patron allocated for agent purchases in PricingStudio.",
+  "pairings.introShare": "You can pair any Tollbooth MCP with any NWC and NWCs can be shared by different agents with different MCPs.",
   "pairings.origin": "Tollbooth DPYC MCP",
   "pairings.originPlaceholder": "npub, NIP-05, site URL, or MCP URL",
   "pairings.originHint": "An npub, a NIP-05 address, a frontend URL, or an MCP URL.",

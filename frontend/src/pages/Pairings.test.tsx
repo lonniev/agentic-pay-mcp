@@ -88,6 +88,21 @@ describe("Pairings", () => {
     });
     show();
     expect(await screen.findByRole("heading", { name: "Pairings" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Pairings couple your Patron's NWC configurations in PricingStudio with your Patron's tranches at specific MCPs.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Adding a Pairing lets an agent that is your proxy with an MCP use the wallet your Patron allocated for agent purchases in PricingStudio.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "You can pair any Tollbooth MCP with any NWC and NWCs can be shared by different agents with different MCPs.",
+      ),
+    ).toBeInTheDocument();
     expect(listPairings).toHaveBeenCalledWith(20, 0);
     expect(screen.getAllByText("schwab-mcp").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Agent wallet").length).toBeGreaterThan(0);
