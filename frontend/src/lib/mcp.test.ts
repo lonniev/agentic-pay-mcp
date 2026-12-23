@@ -44,6 +44,25 @@ describe("mcp client", () => {
     mocked.mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
     await listReceipts(20, 40, "paid");
     expect(mocked).toHaveBeenCalledWith("list_receipts", { limit: 20, offset: 40, status: "paid" });
+    mocked.mockResolvedValue({ success: true, total: 0, limit: 20, offset: 20, rows: [] });
+    await listReceipts({
+      limit: 20,
+      offset: 20,
+      status: "denied",
+      origin_mcp: "schwab-mcp",
+      search: "coffee",
+      sort: "amount",
+      direction: "asc",
+    });
+    expect(mocked).toHaveBeenCalledWith("list_receipts", {
+      limit: 20,
+      offset: 20,
+      status: "denied",
+      origin_mcp: "schwab-mcp",
+      search: "coffee",
+      sort: "amount",
+      direction: "asc",
+    });
   });
 
   it("writes policy caps and pause", async () => {

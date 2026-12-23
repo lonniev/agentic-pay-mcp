@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { PageControls, RefreshButton, TableShell, tourTarget, useTour } from "@tollbooth-dpyc/web/react";
+import { formatDateTime } from "@tollbooth-dpyc/web";
+import { PageControls, RefreshButton, tourTarget, useTimezone, useTour } from "@tollbooth-dpyc/web/react";
+import { RowMenu } from "../components/RowMenu.tsx";
 import { listNwcEntries, removeNwcEntry, renameNwcEntry, type NwcEntryRow } from "../lib/mcp.ts";
+import { unixToIso } from "../lib/time.ts";
 import { useT } from "../i18n/index.ts";
 
 const PAGE = 20;
@@ -8,6 +11,7 @@ const PAGE = 20;
 export default function NwcConnections() {
   useTour("nwc");
   const t = useT();
+  const [, zone] = useTimezone();
   const [rows, setRows] = useState<NwcEntryRow[]>([]);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
@@ -68,6 +72,17 @@ export default function NwcConnections() {
     }
   }
 
+  function lastUsedLabel(stamp: number | null | undefined): string {
+    if (!stamp) return t("pairings.neverUsed");
+    return formatDateTime(unixToIso(stamp), zone, {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
   return (
     <div className="page grid gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -81,66 +96,53 @@ export default function NwcConnections() {
       {error && <p className="text-sm text-[var(--tb-err-ink)]">{error}</p>}
       {rows.length ? (
         <>
-          <div {...tourTarget("nwc.table")}>
-            <TableShell classNames={{ root: "overflow-x-auto", table: "w-full min-w-[36rem] text-left text-sm" }}>
-              <thead>
-                <tr>
-                  <th className="py-2 pr-3 font-medium">{t("nwc.col.name")}</th>
-                  <th className="py-2 pr-3 font-medium">{t("nwc.col.id")}</th>
-                  <th className="py-2 font-medium">{t("nwc.col.actions")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--tb-line)]">
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td className="py-2 pr-3">
-                      {editing === row.id ? (
-                        <input
-                          className="field"
-                          value={draft}
-                          onChange={(e) => setDraft(e.target.value)}
-                          aria-label={t("nwc.renameLabel")}
-                        />
-                      ) : (
-                        row.name
-                      )}
-                    </td>
-                    <td className="py-2 pr-3 font-mono text-xs">{row.id}</td>
-                    <td className="py-2">
-                      <div className="flex flex-wrap gap-2">
-                        {editing === row.id ? (
-                          <>
-                            <button type="button" className="chip chip-accent" disabled={busy} onClick={() => void saveRename(row)}>
-                              {t("nwc.save")}
-                            </button>
-                            <button type="button" className="chip" disabled={busy} onClick={() => setEditing(null)}>
-                              {t("nwc.cancel")}
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              className="chip"
-                              disabled={busy}
-                              onClick={() => {
-                                setEditing(row.id);
-                                setDraft(row.name);
-                              }}
-                            >
-                              {t("nwc.rename")}
-                            </button>
-                            <button type="button" className="chip" disabled={busy} onClick={() => setPendingRemove(row)}>
-                              {t("nwc.remove")}
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </TableShell>
+          <div className="grid gap-3" {...tourTarget("nwc.table")}>
+            {rows.map((row) => (
+              <article key={row.id} className="card grid gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+                <div className="min-w-0">
+                  {editing === row.id ? (
+                    <input
+                      className="field"
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      aria-label={t("nwc.renameLabel")}
+                    />
+                  ) : (
+                    <div className="font-medium">{row.name}</div>
+                  )}
+                  <div className="mt-1 font-mono text-xs text-[var(--tb-muted)]">{row.id}</div>
+                  <div className="mt-1 text-xs text-[var(--tb-muted)]">
+                    {t("pairings.lastUsed")}: {lastUsedLabel(row.last_used)}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {editing === row.id ? (
+                    <>
+                      <button type="button" className="chip chip-accent" disabled={busy} onClick={() => void saveRename(row)}>
+                        {t("nwc.save")}
+                      </button>
+                      <button type="button" className="chip" disabled={busy} onClick={() => setEditing(null)}>
+                        {t("nwc.cancel")}
+                      </button>
+                    </>
+                  ) : (
+                    <RowMenu
+                      label={t("nwc.more")}
+                      items={[
+                        {
+                          label: t("nwc.rename"),
+                          onSelect: () => {
+                            setEditing(row.id);
+                            setDraft(row.name);
+                          },
+                        },
+                        { label: t("nwc.remove"), onSelect: () => setPendingRemove(row), danger: true },
+                      ]}
+                    />
+                  )}
+                </div>
+              </article>
+            ))}
           </div>
           <PageControls
             page={page}
@@ -156,7 +158,10 @@ export default function NwcConnections() {
           />
         </>
       ) : (
-        <p className="muted text-sm">{busy ? t("app.loading") : t("nwc.empty")}</p>
+        <div className="card grid gap-2 p-5">
+          <h2 className="text-lg font-medium">{busy ? t("app.loading") : t("nwc.emptyTitle")}</h2>
+          {!busy && <p className="text-sm text-[var(--tb-muted)]">{t("nwc.empty")}</p>}
+        </div>
       )}
       {pendingRemove && (
         <div className="card grid gap-3 p-5" role="dialog" aria-labelledby="nwc-remove-title">

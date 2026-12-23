@@ -57,6 +57,8 @@ describe("navigation", () => {
     const nav = await screen.findByRole("navigation", { name: "Main" });
     expect(within(nav).getByRole("link", { name: "NWC Connections" })).toHaveAttribute("href", "/nwc");
     expect(within(nav).getByRole("link", { name: "Pairings" })).toHaveAttribute("href", "/pairings");
+    expect(within(nav).getByRole("link", { name: "Credits" })).toHaveAttribute("href", "/wallet");
+    expect(within(nav).queryByRole("link", { name: "Wallet" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Policy" })).not.toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Guide" })).toHaveAttribute("href", "/guide");
     expect(within(nav).getByRole("link", { name: "Terminology" })).toHaveAttribute("href", "/terminology");

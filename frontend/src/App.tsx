@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { BookOpen, Clock, Link2, Receipt, Settings, Unplug, Wallet as WalletIcon } from "lucide-react";
+import { BookOpen, Clock, Coins, Link2, Plug, Receipt, Settings } from "lucide-react";
 import {
   AppShell,
   SiteNav,
@@ -88,9 +88,9 @@ function Nav() {
     { href: "/pending", label: t("nav.pending"), icon: <Clock size={16} aria-hidden /> },
     { href: "/receipts", label: t("nav.receipts"), icon: <Receipt size={16} aria-hidden /> },
     { href: "/setup", label: t("nav.setup"), icon: <Settings size={16} aria-hidden /> },
-    { href: "/nwc", label: t("nav.nwc"), icon: <Unplug size={16} aria-hidden /> },
+    { href: "/nwc", label: t("nav.nwc"), icon: <Plug size={16} aria-hidden /> },
     { href: "/pairings", label: t("nav.pairings"), icon: <Link2 size={16} aria-hidden /> },
-    { href: "/wallet", label: t("nav.wallet"), icon: <WalletIcon size={16} aria-hidden /> },
+    { href: "/wallet", label: t("nav.wallet"), icon: <Coins size={16} aria-hidden /> },
     { href: "/guide", label: t("nav.guide"), icon: <BookOpen size={16} aria-hidden /> },
     { href: "/terminology", label: t("nav.terminology"), icon: <BookOpen size={16} aria-hidden /> },
   ];

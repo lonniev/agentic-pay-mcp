@@ -1,4 +1,4 @@
-/** Tollbooth credits for this operator. Lightning spending stays in the patron's own wallet. */
+/** Tollbooth credits for this operator. Lightning spending stays in the patron's own sub-wallet. */
 
 import { Link } from "react-router-dom";
 import { Wallet, useTour } from "@tollbooth-dpyc/web/react";

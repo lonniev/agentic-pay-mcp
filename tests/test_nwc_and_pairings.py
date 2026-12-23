@@ -96,9 +96,9 @@ async def test_patron_isolation_for_nwc_and_pairings(store):
     listed_b = await nwc.list_nwc_entries(store, npub=npub_b)
     assert [row["id"] for row in listed_a["rows"]] == [ENTRY_A]
     assert [row["id"] for row in listed_b["rows"]] == [ENTRY_B]
-    with pytest.raises(PaymentError, match="unknown NWC entry"):
+    with pytest.raises(PaymentError, match="unknown NWC connection"):
         await nwc.rename_nwc_entry(store, npub=npub_b, entry_id=ENTRY_A, name="stolen")
-    with pytest.raises(PaymentError, match="unknown NWC entry"):
+    with pytest.raises(PaymentError, match="unknown NWC connection"):
         await nwc.remove_nwc_entry(store, npub=npub_b, entry_id=ENTRY_A)
 
     saved = await pairings.save_pairing(
@@ -112,18 +112,18 @@ async def test_patron_isolation_for_nwc_and_pairings(store):
 
 async def test_connection_strings_are_rejected(store, patron):
     _key, npub = patron
-    with pytest.raises(PaymentError, match="connection string"):
+    with pytest.raises(PaymentError, match="connection secret"):
         await nwc.sync_nwc_entries(
             store, npub=npub, entries=[{"id": ENTRY_A, "name": NWC_URI}],
         )
-    with pytest.raises(PaymentError, match="connection string"):
+    with pytest.raises(PaymentError, match="connection secret"):
         await nwc.sync_nwc_entries(
             store, npub=npub, entries=[{"id": NWC_URI, "name": "Agent wallet"}],
         )
     await nwc.sync_nwc_entries(
         store, npub=npub, entries=[{"id": ENTRY_A, "name": "Agent wallet"}],
     )
-    with pytest.raises(PaymentError, match="connection string"):
+    with pytest.raises(PaymentError, match="connection secret"):
         await nwc.rename_nwc_entry(store, npub=npub, entry_id=ENTRY_A, name=NWC_URI)
     with pytest.raises(PaymentError, match="only id and name"):
         await nwc.sync_nwc_entries(

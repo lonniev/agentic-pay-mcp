@@ -33,14 +33,14 @@ hints; live prices live in Neon.
 | `agentic_pay_submit_manual_preimage` | write | Settle a pending request after QR payment |
 | `agentic_pay_cancel_request` | write | Cancel a pending request |
 | `agentic_pay_set_policy` | write | Caps and the service pause switch |
-| `agentic_pay_check_payment_status` | free | Collect the signed reply from the Pricing Studio Watch app |
+| `agentic_pay_check_payment_status` | free | Collect the signed reply from the Pricing Studio Watch app or Pricing Studio on iPhone or iPad |
 | `agentic_pay_list_receipts` | free | Paginated history (`total` + `rows`) |
 | `agentic_pay_list_pending_requests` | free | Open invoices for QR / `payLink` |
-| `agentic_pay_get_policy` | free | Read caps and pause |
-| `agentic_pay_list_nwc_entries` | free | Paginated NWC entry IDs and names |
-| `agentic_pay_sync_nwc_entries` | free | Replace the patron's NWC ID and name set |
-| `agentic_pay_rename_nwc_entry` | free | Rename one NWC entry |
-| `agentic_pay_remove_nwc_entry` | free | Remove one NWC entry and remember the ID |
+| `agentic_pay_get_policy` | free | Read the default policy caps and pause |
+| `agentic_pay_list_nwc_entries` | free | Paginated NWC connection IDs and names |
+| `agentic_pay_sync_nwc_entries` | free | Replace the patron's NWC connection ID and name set |
+| `agentic_pay_rename_nwc_entry` | free | Rename one NWC connection |
+| `agentic_pay_remove_nwc_entry` | free | Remove one NWC connection and remember the ID |
 | `agentic_pay_list_pairings` | free | Paginated MCP and NWC pairings |
 | `agentic_pay_save_pairing` | write | Create or update a pairing |
 | `agentic_pay_remove_pairing` | write | Remove a pairing |
@@ -76,7 +76,7 @@ Default policy: `max_sats_per_request=100000`, `max_requests_per_hour=30`,
 `paused=false`. The Pairings page holds that default policy below the pairing
 list. A payment request whose `origin_mcp` matches a pairing uses
 that pairing's caps, hourly count, pause, and `approval_wait_seconds`
-(default 120). A request with no matching pairing keeps the patron-level
+(default 120). A request with no matching pairing keeps the default
 policy, which is the behavior existing patrons already have. `agentic_pay_save_pairing` accepts an MCP service name, an
 operator npub, a NIP-05 address, a frontend URL, or an add-connector MCP URL,
 and stores the MCP service name.
@@ -92,7 +92,7 @@ and stores the MCP service name.
 Tables: `agentic_pay_requests`, `agentic_pay_receipts`, `agentic_pay_policies`,
 `agentic_pay_nwc_entries`, `agentic_pay_nwc_removed`, `agentic_pay_pairings`.
 Unique constraint: `(patron_npub, payment_hash)`. NWC tables store patron npub,
-entry ID, name, and last-change time. They never store an NWC connection string.
+connection ID, name, and last-change time. They never store an NWC connection secret.
 
 ## Quick Start
 
@@ -153,12 +153,12 @@ uses `frontend/functions/mcp.js`.
 | `agentic_pay_list_pending_requests` | free | Active pending requests with bolt11 |
 | `agentic_pay_submit_manual_preimage` | write | Settle a pending request with a preimage |
 | `agentic_pay_cancel_request` | write | Cancel a pending request |
-| `agentic_pay_get_policy` | free | Read caps and pause |
-| `agentic_pay_set_policy` | write | Set caps and the service pause switch |
-| `agentic_pay_sync_nwc_entries` | free | Replace this patron's NWC entry IDs and names |
-| `agentic_pay_list_nwc_entries` | free | Paginated NWC IDs and names, plus a page of frontend-removed IDs |
-| `agentic_pay_rename_nwc_entry` | free | Rename one NWC entry |
-| `agentic_pay_remove_nwc_entry` | free | Remove one NWC entry |
+| `agentic_pay_get_policy` | free | Read the default policy caps and pause |
+| `agentic_pay_set_policy` | write | Set the default policy caps and pause switch |
+| `agentic_pay_sync_nwc_entries` | free | Replace this patron's NWC connection IDs and names |
+| `agentic_pay_list_nwc_entries` | free | Paginated NWC connection IDs and names, plus a page of frontend-removed IDs |
+| `agentic_pay_rename_nwc_entry` | free | Rename one NWC connection |
+| `agentic_pay_remove_nwc_entry` | free | Remove one NWC connection |
 | `agentic_pay_list_pairings` | free | List MCP and NWC pairings |
 | `agentic_pay_save_pairing` | write | Create or update a pairing |
 | `agentic_pay_remove_pairing` | write | Remove a pairing |

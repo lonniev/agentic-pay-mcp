@@ -1,4 +1,4 @@
-"""Associations of one Tollbooth DPYC MCP with one saved NWC entry."""
+"""Associations of one Tollbooth DPYC MCP with one saved NWC connection."""
 
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ async def resolve_request_policy(
     """Return the policy for a payment request and the origin used for the hourly count.
 
     A matching pairing uses that pairing's caps, pause, and hourly count.
-    A request with no matching pairing keeps the patron-level policy and the
+    A request with no matching pairing keeps the default policy and the
     patron-wide hourly count, which is the behavior existing patrons already have.
     """
     origin = clip_origin(origin_mcp)
@@ -86,11 +86,18 @@ async def resolve_request_policy(
     return await load_policy(store, patron_npub, now=now), None
 
 
-async def _decorate(store: PaymentStore, pairing: Pairing) -> dict[str, Any]:
+async def _decorate(
+    store: PaymentStore,
+    pairing: Pairing,
+    *,
+    last_used: dict[str, int] | None = None,
+) -> dict[str, Any]:
     entry = await store.get_nwc_entry(pairing.patron_npub, pairing.nwc_entry_id)
     item = pairing.to_dict()
     item["nwc_name"] = entry.name if entry is not None else ""
     item["nwc_available"] = entry is not None
+    used = last_used if last_used is not None else await store.last_used_by_origin(pairing.patron_npub)
+    item["last_used"] = used.get(pairing.origin_mcp)
     return item
 
 
@@ -108,7 +115,8 @@ async def list_pairings(
         raise PaymentError("offset must be a non-negative integer")
     limit = min(limit, MAX_PAGE)
     total, rows = await store.list_pairings(patron, limit=limit, offset=offset)
-    decorated = [await _decorate(store, row) for row in rows]
+    last_used = await store.last_used_by_origin(patron)
+    decorated = [await _decorate(store, row, last_used=last_used) for row in rows]
     return {
         "success": True,
         "total": total,
@@ -137,7 +145,7 @@ async def save_pairing(
     entry_id = require_entry_id(nwc_entry_id)
     entry = await store.get_nwc_entry(patron, entry_id)
     if entry is None:
-        raise PaymentError("NWC entry is not available")
+        raise PaymentError("NWC connection is not available")
 
     existing = None
     if pairing_id:

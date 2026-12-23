@@ -24,6 +24,13 @@ describe("public pages", () => {
   it("welcomes a visitor without stacking the sign-in gate on the same view", () => {
     show(<Welcome />);
     expect(screen.getByRole("heading", { name: "Agentic Pay" })).toBeInTheDocument();
+    const art = screen.getByRole("img", {
+      name: "Three men on an old stone bridge above an Austrian lakeside village, with snowy mountains behind them.",
+    });
+    expect(art).toHaveAttribute("width", "1264");
+    expect(art).toHaveAttribute("height", "848");
+    expect(art.getAttribute("srcset") ?? "").toContain("760w");
+    expect(art.getAttribute("srcset") ?? "").toContain("1264w");
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/signin");
     expect(screen.getByRole("link", { name: "Guide" })).toHaveAttribute("href", "/guide");
     expect(screen.queryByText(/Sign in to Agentic Pay/i)).not.toBeInTheDocument();
@@ -33,7 +40,7 @@ describe("public pages", () => {
     show(<Guide />);
     expect(screen.getByRole("heading", { name: "Guide" })).toBeInTheDocument();
     const titles = [
-      "Get a separate Lightning wallet for your agent",
+      "Get an isolated sub-wallet for your agent",
       "Get a Nostr npub for yourself",
       "Choose one or more Tollbooth DPYC MCPs",
       "Test that your agent can request an L402 top-up invoice",
@@ -49,7 +56,7 @@ describe("public pages", () => {
     const firstCard = screen.getByRole("heading", { level: 3, name: titles[0] }).closest("li");
     expect(firstCard?.className).toContain("grid-cols-[auto_auto_minmax(0,1fr)]");
     expect(firstCard?.className).not.toContain("sm:grid-cols-");
-    expect(screen.getByText(/Pricing Studio on iPhone or iPad/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Pricing Studio on iPhone or iPad/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Pricing Studio on iPad approves/i)).not.toBeInTheDocument();
   });
 
@@ -57,6 +64,8 @@ describe("public pages", () => {
     const { unmount } = show(<Terminology />);
     expect(screen.getByRole("heading", { name: "Terminology" })).toBeInTheDocument();
     expect(screen.getByText("Pricing Studio Watch app")).toBeInTheDocument();
+    expect(screen.getByText("Connection secret")).toBeInTheDocument();
+    expect(screen.getByText("Isolated sub-wallet")).toBeInTheDocument();
     unmount();
     show(<Sources />);
     expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument();

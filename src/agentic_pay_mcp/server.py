@@ -51,7 +51,8 @@ mcp = FastMCP(
         "The broker never stores NWC URIs, wallet secrets, or private keys.\n\n"
         "## Tools\n"
         "agentic_pay_request_payment decodes the invoice and asks the patron to approve.\n"
-        "agentic_pay_check_payment_status collects the signed reply from the Pricing Studio Watch app.\n"
+        "agentic_pay_check_payment_status collects the signed reply from the patron approving "
+        "in the Pricing Studio Watch app or Pricing Studio on iPhone or iPad.\n"
         "After agentic_pay_request_payment, do not ask the user to reply or confirm in chat. "
         "Call agentic_pay_check_payment_status immediately with wait_seconds set to the "
         "returned approval_wait_seconds, and keep polling until status leaves pending "
@@ -63,10 +64,10 @@ mcp = FastMCP(
         "agentic_pay_list_pending_requests returns open invoices for QR payment.\n"
         "agentic_pay_submit_manual_preimage settles a request the patron paid by QR.\n"
         "agentic_pay_list_receipts is the paginated history.\n"
-        "agentic_pay_get_policy / agentic_pay_set_policy hold the patron-level caps and pause switch.\n"
-        "agentic_pay_sync_nwc_entries / agentic_pay_list_nwc_entries store NWC entry IDs and names.\n"
+        "agentic_pay_get_policy / agentic_pay_set_policy hold the default policy caps and pause switch.\n"
+        "agentic_pay_sync_nwc_entries / agentic_pay_list_nwc_entries store NWC connection IDs and names.\n"
         "agentic_pay_rename_nwc_entry / agentic_pay_remove_nwc_entry serve the Agentic Pay frontend.\n"
-        "agentic_pay_list_pairings / agentic_pay_save_pairing associate a Tollbooth DPYC MCP with an NWC entry.\n"
+        "agentic_pay_list_pairings / agentic_pay_save_pairing associate a Tollbooth DPYC MCP with an NWC connection.\n"
         "Each pairing stores approval_wait_seconds (default 120) for the hands-free approval wait.\n"
         "agentic_pay_test_watch_ping sends a non-spending dry-run Courier ping.\n"
         "The broker never stores NWC URIs, wallet secrets, macaroons, or private keys.\n\n"
@@ -158,7 +159,7 @@ _DOMAIN_TOOLS = [
         category="free",
         title="Get payment policy",
         behavior=READS,
-        intent="Read this patron's payment-approval caps and pause switch",
+        intent="Read this patron's default policy: single-invoice cap, hourly request cap, and pause switch",
     ),
     ToolIdentity(
         tool_id=SET_POLICY_UUID,
@@ -166,7 +167,7 @@ _DOMAIN_TOOLS = [
         category="write",
         title="Set payment policy",
         behavior=WRITES,
-        intent="Set payment-approval caps and the service pause switch",
+        intent="Set the default policy: single-invoice cap, hourly request cap, and pause switch",
     ),
     ToolIdentity(
         tool_id=TEST_WATCH_PING_UUID,
@@ -180,33 +181,33 @@ _DOMAIN_TOOLS = [
         tool_id=SYNC_NWC_ENTRIES_UUID,
         capability="sync_nwc_entries",
         category="free",
-        title="Sync NWC entries",
+        title="Sync NWC connections",
         behavior=WRITES,
-        intent="Replace this patron's saved NWC entry IDs and names from Pricing Studio",
+        intent="Replace this patron's saved NWC connection IDs and names from Pricing Studio on iPhone or iPad",
     ),
     ToolIdentity(
         tool_id=LIST_NWC_ENTRIES_UUID,
         capability="list_nwc_entries",
         category="free",
-        title="List NWC entries",
+        title="List NWC connections",
         behavior=READS,
-        intent="Paginated NWC entry IDs and names, plus IDs removed on the frontend",
+        intent="Paginated NWC connection IDs and names, plus IDs removed on the frontend",
     ),
     ToolIdentity(
         tool_id=RENAME_NWC_ENTRY_UUID,
         capability="rename_nwc_entry",
         category="free",
-        title="Rename NWC entry",
+        title="Rename NWC connection",
         behavior=WRITES,
-        intent="Rename one saved NWC entry without changing its ID",
+        intent="Rename one saved NWC connection without changing its ID",
     ),
     ToolIdentity(
         tool_id=REMOVE_NWC_ENTRY_UUID,
         capability="remove_nwc_entry",
         category="free",
-        title="Remove NWC entry",
+        title="Remove NWC connection",
         behavior=WRITES,
-        intent="Remove one saved NWC entry and remember the ID so a later sync cannot restore it",
+        intent="Remove one saved NWC connection and remember the ID so a later sync cannot restore it",
     ),
     ToolIdentity(
         tool_id=LIST_PAIRINGS_UUID,
@@ -214,7 +215,7 @@ _DOMAIN_TOOLS = [
         category="free",
         title="List pairings",
         behavior=READS,
-        intent="Paginated associations of a Tollbooth DPYC MCP and an NWC entry",
+        intent="Paginated associations of a Tollbooth DPYC MCP and an NWC connection",
     ),
     ToolIdentity(
         tool_id=SAVE_PAIRING_UUID,
@@ -222,7 +223,7 @@ _DOMAIN_TOOLS = [
         category="write",
         title="Save pairing",
         behavior=WRITES,
-        intent="Create or update a pairing of one Tollbooth DPYC MCP and one NWC entry",
+        intent="Create or update a pairing of one Tollbooth DPYC MCP and one NWC connection",
     ),
     ToolIdentity(
         tool_id=REMOVE_PAIRING_UUID,
@@ -230,7 +231,7 @@ _DOMAIN_TOOLS = [
         category="write",
         title="Remove pairing",
         behavior=WRITES,
-        intent="Remove one pairing of a Tollbooth DPYC MCP and an NWC entry",
+        intent="Remove one pairing of a Tollbooth DPYC MCP and an NWC connection",
     ),
     ToolIdentity(
         tool_id=SET_PAIRING_POLICY_UUID,
@@ -338,8 +339,9 @@ async def check_payment_status(
 ) -> dict[str, Any]:
     """Collect a signed payment-approval response and return the request status.
 
-    When the patron approved and paid, the response includes the preimage
-    after sha256(preimage) is checked against the invoice payment hash.
+    Signed replies come from the patron approving in the Pricing Studio Watch app or Pricing Studio on iPhone or iPad. When the patron approved and paid,
+    the response includes the preimage after sha256(preimage) is checked
+    against the invoice payment hash.
 
     Do not ask the user to reply or confirm in chat. Pass wait_seconds from
     the pairing approval window (default 120). This call waits on the server,
@@ -365,6 +367,12 @@ async def list_receipts(
     limit: int = 20,
     offset: int = 0,
     status: str | None = None,
+    origin_mcp: str | None = None,
+    search: str | None = None,
+    created_from: int | None = None,
+    created_to: int | None = None,
+    sort: str | None = None,
+    direction: str | None = None,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Paginated payment-request and receipt history for this patron.
@@ -375,10 +383,26 @@ async def list_receipts(
         limit: Page size (1-100, default 20).
         offset: Rows to skip.
         status: Optional filter: pending, paid, denied, expired, failed, cancelled.
+        origin_mcp: Optional filter for one Tollbooth DPYC MCP service name.
+        search: Optional text match on description, origin MCP, note, status, or amount.
+        created_from: Optional inclusive unix timestamp lower bound.
+        created_to: Optional inclusive unix timestamp upper bound.
+        sort: Optional column: when, amount, status, origin, description.
+        direction: Optional sort direction: asc or desc.
     """
     store, _courier = await _deps()
     return await service.list_receipts(
-        store, npub=npub, limit=limit, offset=offset, status=status,
+        store,
+        npub=npub,
+        limit=limit,
+        offset=offset,
+        status=status,
+        origin_mcp=origin_mcp,
+        search=search,
+        created_from=created_from,
+        created_to=created_to,
+        sort=sort,
+        direction=direction,
     )
 
 
@@ -434,7 +458,13 @@ async def cancel_request(
 async def get_policy(
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Read this patron's payment-approval caps and pause switch."""
+    """Read this patron's default policy.
+
+    The default policy is the single-invoice cap, the rolling-hour request
+    cap, and the pause switch used when a payment request has no matching
+    pairing. ``max_sats_per_request`` is a per-invoice cap, not a cumulative
+    spending budget.
+    """
     store, _courier = await _deps()
     return await service.get_policy(store, npub=npub)
 
@@ -447,7 +477,11 @@ async def set_policy(
     paused: bool,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Set payment-approval caps and the service pause switch.
+    """Set this patron's default policy caps and pause switch.
+
+    ``max_sats_per_request`` is the largest decoded invoice this patron will
+    consider. It is a single-invoice cap, not a cumulative spending budget.
+    ``max_requests_per_hour`` is the rolling-hour request cap.
 
     Args:
         max_sats_per_request: Maximum decoded invoice amount this patron will consider.
@@ -484,16 +518,17 @@ async def sync_nwc_entries(
     removed_offset: int = 0,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Replace this patron's saved NWC entry IDs and names.
+    """Replace this patron's saved NWC connection IDs and names.
 
     Pricing Studio on iPhone or iPad calls this after an add, rename,
     replacement, or removal. Each item is ``{"id": UUID, "name": ...}``.
-    Connection strings are refused. IDs removed on the Agentic Pay frontend
-    stay removed until an upload omits them. The response is the same
-    paginated list contract as ``agentic_pay_list_nwc_entries``.
+    Connection secrets (``nostr+walletconnect://`` URIs) are refused. IDs
+    removed on the Agentic Pay frontend stay removed until an upload omits
+    them. The response is the same paginated list contract as
+    ``agentic_pay_list_nwc_entries``.
 
     Args:
-        entries: The full set of this patron's NWC entry IDs and names.
+        entries: The full set of this patron's NWC connection IDs and names.
         limit: Page size for saved entries (1-100, default 20).
         offset: Saved entries to skip.
         removed_limit: Page size for removed IDs (1-100, default 20).
@@ -520,12 +555,13 @@ async def list_nwc_entries(
     removed_offset: int = 0,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated NWC entry IDs and names for this patron.
+    """Paginated NWC connection IDs and names for this patron.
 
-    Also returns one page of ``removed_ids`` for entries removed on the
-    Agentic Pay frontend, plus ``removed_total``. Pricing Studio pages
-    through that collection to delete those connections from the iOS
-    Keychain.
+    Also returns one page of ``removed_ids`` for connections removed on the
+    Agentic Pay frontend, plus ``removed_total``. Pricing Studio on iPhone
+    or iPad pages through that collection to delete those connections from
+    the iOS Keychain. Each row may include ``last_used``, the unix time of
+    the latest payment request that used a pairing of that NWC connection.
 
     Args:
         limit: Page size for saved entries (1-100, default 20).
@@ -551,10 +587,10 @@ async def rename_nwc_entry(
     name: str,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Rename one saved NWC entry. The ID stays the same.
+    """Rename one saved NWC connection. The ID stays the same.
 
     Args:
-        entry_id: UUID of the NWC entry.
+        entry_id: UUID of the NWC connection saved by Pricing Studio on iPhone or iPad.
         name: New display name.
     """
     store, _courier = await _deps()
@@ -567,13 +603,13 @@ async def remove_nwc_entry(
     entry_id: str,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Remove one saved NWC entry from this patron's list.
+    """Remove one saved NWC connection from this patron's list.
 
     The ID is remembered so a later full-set upload from Pricing Studio
-    cannot restore it until Pricing Studio omits that ID.
+    on iPhone or iPad cannot restore it until Pricing Studio omits that ID.
 
     Args:
-        entry_id: UUID of the NWC entry.
+        entry_id: UUID of the NWC connection saved by Pricing Studio on iPhone or iPad.
     """
     store, _courier = await _deps()
     return await nwc.remove_nwc_entry(store, npub=npub, entry_id=entry_id)
@@ -586,7 +622,10 @@ async def list_pairings(
     offset: int = 0,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated pairings of one Tollbooth DPYC MCP and one NWC entry.
+    """Paginated pairings of one Tollbooth DPYC MCP and one NWC connection.
+
+    Each row may include ``last_used``, the unix time of the latest payment
+    request whose origin MCP matches that pairing.
 
     Args:
         limit: Page size (1-100, default 20).
@@ -608,21 +647,22 @@ async def save_pairing(
     pairing_id: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a pairing of one Tollbooth DPYC MCP and one NWC entry.
+    """Create or update a pairing of one Tollbooth DPYC MCP and one NWC connection.
 
     ``origin_mcp`` may be the MCP service name, the operator npub, a NIP-05
     address, a frontend URL that pairs to the MCP, or the add-connector MCP
     URL. The pairing is stored under the MCP service name so a payment
     request whose ``origin_mcp`` matches still finds it. A new pairing copies
-    the patron-level policy unless caps or pause are given. Approval wait
-    defaults to 120 seconds.
+    the default policy unless caps or pause are given. Approval wait
+    defaults to 120 seconds. ``nwc_entry_id`` is the ID of an NWC connection
+    saved by Pricing Studio on iPhone or iPad.
 
     Args:
         origin_mcp: Tollbooth DPYC MCP identity: service name, operator npub,
             NIP-05 address, frontend URL, or add-connector MCP URL.
-        nwc_entry_id: UUID of a saved NWC entry.
-        max_sats_per_request: Optional cap for this pairing.
-        max_requests_per_hour: Optional hourly cap for this pairing.
+        nwc_entry_id: UUID of a saved NWC connection.
+        max_sats_per_request: Optional single-invoice cap for this pairing.
+        max_requests_per_hour: Optional rolling-hour request cap for this pairing.
         paused: Optional pause switch for this pairing.
         approval_wait_seconds: Seconds the calling agent should wait for approval (10-600, default 120).
         pairing_id: Existing pairing to update. Empty creates or updates by origin MCP.
@@ -670,7 +710,7 @@ async def set_pairing_policy(
 
     Args:
         pairing_id: The pairing whose policy to change.
-        max_sats_per_request: Maximum decoded invoice amount this pairing will consider.
+        max_sats_per_request: Maximum decoded invoice amount this pairing will consider. Single-invoice cap, not a cumulative budget.
         max_requests_per_hour: Maximum new payment requests for this pairing in a rolling hour.
         paused: When true, new spending requests for this pairing are refused.
         approval_wait_seconds: Seconds the calling agent should wait for approval (10-600).

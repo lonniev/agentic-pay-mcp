@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Link2 } from "lucide-react";
 import { tourTarget, useTour } from "@tollbooth-dpyc/web/react";
+import { WaitPresetNumber } from "../components/PresetNumber.tsx";
 import { readNwcEntryChoices, savePairing, testWatchPing, type NwcEntryRow } from "../lib/mcp.ts";
+import { DEFAULT_WAIT } from "../lib/policy.ts";
 import { useT } from "../i18n/index.ts";
 
 const STEPS = ["credits", "watch", "nwc", "pair"] as const;
@@ -17,7 +19,7 @@ export default function Setup() {
   const [entries, setEntries] = useState<NwcEntryRow[]>([]);
   const [origin, setOrigin] = useState("");
   const [entryId, setEntryId] = useState("");
-  const [waitSeconds, setWaitSeconds] = useState(120);
+  const [waitSeconds, setWaitSeconds] = useState(DEFAULT_WAIT);
 
   const loadEntries = useCallback(async () => {
     try {
@@ -59,7 +61,7 @@ export default function Setup() {
       });
       setMessage(t("setup.pairOk"));
       setOrigin("");
-      setWaitSeconds(120);
+      setWaitSeconds(DEFAULT_WAIT);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -138,17 +140,7 @@ export default function Setup() {
                 ))}
               </select>
             </label>
-            <label className="grid gap-1 text-sm">
-              {t("pairings.wait")}
-              <input
-                className="field"
-                type="number"
-                min={10}
-                max={600}
-                value={waitSeconds}
-                onChange={(e) => setWaitSeconds(Number(e.target.value))}
-              />
-            </label>
+            <WaitPresetNumber label={t("pairings.wait")} value={waitSeconds} onChange={setWaitSeconds} />
             <button type="submit" className="chip chip-accent w-fit" disabled={busy || !origin.trim() || !entryId}>
               <Link2 size={16} aria-hidden />
               {t("setup.pairSave")}

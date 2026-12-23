@@ -162,8 +162,20 @@ class PaymentStore(Protocol):
     ) -> int: ...
     async def list_pending(self, patron_npub: str, *, now: int) -> list[PaymentRequest]: ...
     async def list_history(
-        self, patron_npub: str, *, limit: int, offset: int, status: str | None
+        self,
+        patron_npub: str,
+        *,
+        limit: int,
+        offset: int,
+        status: str | None,
+        origin_mcp: str | None = None,
+        search: str | None = None,
+        created_from: int | None = None,
+        created_to: int | None = None,
+        sort: str | None = None,
+        direction: str | None = None,
     ) -> tuple[int, list[dict[str, Any]]]: ...
+    async def last_used_by_origin(self, patron_npub: str) -> dict[str, int]: ...
     async def get_receipt_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentReceipt | None: ...
     async def insert_receipt(self, row: PaymentReceipt) -> PaymentReceipt: ...
     async def get_policy(self, patron_npub: str) -> PatronPolicy | None: ...
@@ -254,6 +266,38 @@ _DDL = [
         UNIQUE (patron_npub, origin_mcp)
     )""",
 ]
+
+
+HISTORY_SORT_COLUMNS = {
+    "when": "created_at",
+    "amount": "amount_sats",
+    "status": "status",
+    "origin": "origin_mcp",
+    "description": "description",
+}
+
+
+def history_sort_sql(sort: str | None, direction: str | None) -> tuple[str, str]:
+    column = HISTORY_SORT_COLUMNS.get((sort or "when").strip().lower(), "created_at")
+    order = "ASC" if (direction or "desc").strip().lower() == "asc" else "DESC"
+    return column, order
+
+
+def history_matches_search(row: PaymentRequest, search: str) -> bool:
+    needle = search.strip().lower()
+    if not needle:
+        return True
+    haystack = " ".join(
+        [
+            row.description,
+            row.origin_mcp,
+            row.agent_note,
+            row.status,
+            row.request_id,
+            str(row.amount_sats),
+        ]
+    ).lower()
+    return needle in haystack
 
 
 def _pairing_wait_seconds(row: dict[str, Any]) -> int:
@@ -406,13 +450,46 @@ class MemoryStore:
         return rows
 
     async def list_history(
-        self, patron_npub: str, *, limit: int, offset: int, status: str | None
+        self,
+        patron_npub: str,
+        *,
+        limit: int,
+        offset: int,
+        status: str | None,
+        origin_mcp: str | None = None,
+        search: str | None = None,
+        created_from: int | None = None,
+        created_to: int | None = None,
+        sort: str | None = None,
+        direction: str | None = None,
     ) -> tuple[int, list[dict[str, Any]]]:
         await self.expire_due(patron_npub, now=int(time.time()))
         rows = [row for row in self.requests.values() if row.patron_npub == patron_npub and not row.dry_run]
         if status:
             rows = [row for row in rows if row.status == status]
-        rows.sort(key=lambda r: r.created_at, reverse=True)
+        if origin_mcp:
+            rows = [row for row in rows if row.origin_mcp == origin_mcp]
+        if search:
+            rows = [row for row in rows if history_matches_search(row, search)]
+        if created_from is not None:
+            rows = [row for row in rows if row.created_at >= created_from]
+        if created_to is not None:
+            rows = [row for row in rows if row.created_at <= created_to]
+        column, order = history_sort_sql(sort, direction)
+        reverse = order == "DESC"
+
+        def sort_key(row: PaymentRequest) -> tuple[Any, str]:
+            if column == "amount_sats":
+                return (row.amount_sats, row.request_id)
+            if column == "status":
+                return (row.status, row.request_id)
+            if column == "origin_mcp":
+                return (row.origin_mcp, row.request_id)
+            if column == "description":
+                return (row.description, row.request_id)
+            return (row.created_at, row.request_id)
+
+        rows.sort(key=sort_key, reverse=reverse)
         total = len(rows)
         page = rows[offset : offset + limit]
         out: list[dict[str, Any]] = []
@@ -425,6 +502,16 @@ class MemoryStore:
                 item["receipt_id"] = receipt.receipt_id
             out.append(item)
         return total, out
+
+    async def last_used_by_origin(self, patron_npub: str) -> dict[str, int]:
+        used: dict[str, int] = {}
+        for row in self.requests.values():
+            if row.patron_npub != patron_npub or row.dry_run or not row.origin_mcp:
+                continue
+            previous = used.get(row.origin_mcp, 0)
+            if row.created_at > previous:
+                used[row.origin_mcp] = row.created_at
+        return used
 
     async def get_receipt_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentReceipt | None:
         for row in self.receipts.values():
@@ -628,7 +715,18 @@ class SqliteStore:
         return [_row_to_request(r) for r in rows]
 
     async def list_history(
-        self, patron_npub: str, *, limit: int, offset: int, status: str | None
+        self,
+        patron_npub: str,
+        *,
+        limit: int,
+        offset: int,
+        status: str | None,
+        origin_mcp: str | None = None,
+        search: str | None = None,
+        created_from: int | None = None,
+        created_to: int | None = None,
+        sort: str | None = None,
+        direction: str | None = None,
     ) -> tuple[int, list[dict[str, Any]]]:
         await self.expire_due(patron_npub, now=int(time.time()))
         params: list[Any] = [patron_npub]
@@ -636,12 +734,30 @@ class SqliteStore:
         if status:
             where += " AND status = ?"
             params.append(status)
+        if origin_mcp:
+            where += " AND origin_mcp = ?"
+            params.append(origin_mcp)
+        if search:
+            like = f"%{search.strip()}%"
+            where += (
+                " AND (LOWER(description) LIKE LOWER(?) OR LOWER(origin_mcp) LIKE LOWER(?)"
+                " OR LOWER(agent_note) LIKE LOWER(?) OR LOWER(status) LIKE LOWER(?)"
+                " OR LOWER(request_id) LIKE LOWER(?) OR CAST(amount_sats AS TEXT) LIKE ?)"
+            )
+            params.extend([like, like, like, like, like, like])
+        if created_from is not None:
+            where += " AND created_at >= ?"
+            params.append(created_from)
+        if created_to is not None:
+            where += " AND created_at <= ?"
+            params.append(created_to)
+        column, order = history_sort_sql(sort, direction)
         count_rows = self._execute(f"SELECT COUNT(*) AS n FROM {REQUESTS} WHERE {where}", tuple(params))
         total = int(count_rows[0]["n"]) if count_rows else 0
         page_params = [*params, limit, offset]
         rows = self._execute(
             f"""SELECT {REQUEST_COLUMNS} FROM {REQUESTS} WHERE {where}
-                ORDER BY created_at DESC LIMIT ? OFFSET ?""",
+                ORDER BY {column} {order}, request_id {order} LIMIT ? OFFSET ?""",
             tuple(page_params),
         )
         out: list[dict[str, Any]] = []
@@ -654,6 +770,16 @@ class SqliteStore:
                 item["receipt_id"] = receipt.receipt_id
             out.append(item)
         return total, out
+
+    async def last_used_by_origin(self, patron_npub: str) -> dict[str, int]:
+        await self.ensure_schema()
+        rows = self._execute(
+            f"""SELECT origin_mcp, MAX(created_at) AS last_used FROM {REQUESTS}
+                WHERE patron_npub = ? AND dry_run = 0 AND origin_mcp != ''
+                GROUP BY origin_mcp""",
+            (patron_npub,),
+        )
+        return {str(row["origin_mcp"]): int(row["last_used"]) for row in rows}
 
     async def get_receipt_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentReceipt | None:
         await self.ensure_schema()
@@ -970,32 +1096,62 @@ class NeonStore:
         return [_row_to_request(r) for r in rows]
 
     async def list_history(
-        self, patron_npub: str, *, limit: int, offset: int, status: str | None
+        self,
+        patron_npub: str,
+        *,
+        limit: int,
+        offset: int,
+        status: str | None,
+        origin_mcp: str | None = None,
+        search: str | None = None,
+        created_from: int | None = None,
+        created_to: int | None = None,
+        sort: str | None = None,
+        direction: str | None = None,
     ) -> tuple[int, list[dict[str, Any]]]:
         await self.expire_due(patron_npub, now=int(time.time()))
         table = self._t(REQUESTS)
+        clauses = ["patron_npub = $1", "dry_run = 0"]
+        params: list[Any] = [patron_npub]
+        next_i = 2
         if status:
-            count_rows = await self._execute(
-                f"SELECT COUNT(*) AS n FROM {table} WHERE patron_npub = $1 AND dry_run = 0 AND status = $2",
-                [patron_npub, status],
+            clauses.append(f"status = ${next_i}")
+            params.append(status)
+            next_i += 1
+        if origin_mcp:
+            clauses.append(f"origin_mcp = ${next_i}")
+            params.append(origin_mcp)
+            next_i += 1
+        if search:
+            like = f"%{search.strip()}%"
+            clauses.append(
+                f"(description ILIKE ${next_i} OR origin_mcp ILIKE ${next_i} OR agent_note ILIKE ${next_i}"
+                f" OR status ILIKE ${next_i} OR request_id ILIKE ${next_i}"
+                f" OR CAST(amount_sats AS TEXT) ILIKE ${next_i})"
             )
-            rows = await self._execute(
-                f"""SELECT {REQUEST_COLUMNS} FROM {table}
-                    WHERE patron_npub = $1 AND dry_run = 0 AND status = $2
-                    ORDER BY created_at DESC LIMIT $3 OFFSET $4""",
-                [patron_npub, status, limit, offset],
-            )
-        else:
-            count_rows = await self._execute(
-                f"SELECT COUNT(*) AS n FROM {table} WHERE patron_npub = $1 AND dry_run = 0",
-                [patron_npub],
-            )
-            rows = await self._execute(
-                f"""SELECT {REQUEST_COLUMNS} FROM {table}
-                    WHERE patron_npub = $1 AND dry_run = 0
-                    ORDER BY created_at DESC LIMIT $2 OFFSET $3""",
-                [patron_npub, limit, offset],
-            )
+            params.append(like)
+            next_i += 1
+        if created_from is not None:
+            clauses.append(f"created_at >= ${next_i}")
+            params.append(created_from)
+            next_i += 1
+        if created_to is not None:
+            clauses.append(f"created_at <= ${next_i}")
+            params.append(created_to)
+            next_i += 1
+        where = " AND ".join(clauses)
+        column, order = history_sort_sql(sort, direction)
+        count_rows = await self._execute(
+            f"SELECT COUNT(*) AS n FROM {table} WHERE {where}",
+            params,
+        )
+        rows = await self._execute(
+            f"""SELECT {REQUEST_COLUMNS} FROM {table}
+                WHERE {where}
+                ORDER BY {column} {order}, request_id {order}
+                LIMIT ${next_i} OFFSET ${next_i + 1}""",
+            [*params, limit, offset],
+        )
         total = int(count_rows[0]["n"]) if count_rows else 0
         out: list[dict[str, Any]] = []
         for raw in rows:
@@ -1007,6 +1163,16 @@ class NeonStore:
                 item["receipt_id"] = receipt.receipt_id
             out.append(item)
         return total, out
+
+    async def last_used_by_origin(self, patron_npub: str) -> dict[str, int]:
+        await self.ensure_schema()
+        rows = await self._execute(
+            f"""SELECT origin_mcp, MAX(created_at) AS last_used FROM {self._t(REQUESTS)}
+                WHERE patron_npub = $1 AND dry_run = 0 AND origin_mcp != ''
+                GROUP BY origin_mcp""",
+            [patron_npub],
+        )
+        return {str(row["origin_mcp"]): int(row["last_used"]) for row in rows}
 
     async def get_receipt_by_hash(self, patron_npub: str, payment_hash: str) -> PaymentReceipt | None:
         await self.ensure_schema()
