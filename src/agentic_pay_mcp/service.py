@@ -46,12 +46,36 @@ MAX_STATUS_WAIT_SECONDS = 600
 HANDS_FREE_POLL = (
     "Do not ask the user to reply or confirm in chat. "
     "Call agentic_pay_check_payment_status immediately and keep polling until "
-    "status leaves pending (paid, denied, expired, failed, or cancelled)."
+    "status leaves pending (paid, denied, expired, failed, or cancelled) "
+    "or remaining_wait_seconds reaches 0."
 )
 
+Clock = int | Callable[[], int] | None
 
-def _now(now: int | None) -> int:
-    return int(time.time() if now is None else now)
+
+def _now(now: Clock) -> int:
+    if now is None:
+        return int(time.time())
+    if callable(now):
+        return int(now())
+    return int(now)
+
+
+def remaining_approval_wait_seconds(
+    *,
+    created_at: int,
+    approval_wait_seconds: int,
+    expires_at: int,
+    now: int,
+) -> int:
+    """Seconds left in the patron response window, clamped to invoice expiry.
+
+    ``approval_wait_seconds`` is how long the patron wants to give themselves
+    to respond. The Lightning invoice ``expires_at`` is a separate timeout.
+    """
+    wait_left = (int(created_at) + int(approval_wait_seconds)) - int(now)
+    invoice_left = int(expires_at) - int(now)
+    return max(0, int(min(wait_left, invoice_left)))
 
 
 def validate_wait_seconds(value: int | None) -> int:
@@ -69,18 +93,26 @@ def _next_action_for_status(
     *,
     remaining_wait_seconds: int,
     request_id: str,
+    expires_at: int | None = None,
 ) -> str:
     if status == "paid":
         return "Proceed with the workflow using the returned preimage."
     if status == "pending":
         if remaining_wait_seconds > 0:
+            poll_wait = min(MAX_STATUS_WAIT_PER_CALL_SECONDS, remaining_wait_seconds)
             return (
                 f"{HANDS_FREE_POLL} Call agentic_pay_check_payment_status with "
-                f"request_id={request_id} and wait_seconds={remaining_wait_seconds}."
+                f"request_id={request_id} and wait_seconds={poll_wait}."
             )
+        expiry = f"expires_at={expires_at}" if expires_at is not None else "expires_at"
         return (
-            f"{HANDS_FREE_POLL} The approval wait window ended and this request is still pending. "
-            "Call agentic_pay_check_payment_status again if the patron may still approve."
+            "The patron's approval wait window (approval_wait_seconds) has elapsed "
+            "without a reply. This request is still pending; the Lightning invoice "
+            f"itself remains pending until {expiry}. Stop looping on "
+            "agentic_pay_check_payment_status and tell the patron clearly that the "
+            "wait window ended while the invoice is still live. A later approval "
+            "before invoice expiry can still be collected with one "
+            "agentic_pay_check_payment_status call."
         )
     return f"The request is {status}. Stop waiting and continue from that outcome."
 
@@ -91,10 +123,17 @@ async def _with_wait_guidance(
     *,
     patron: str,
     origin_mcp: str,
-    remaining_wait_seconds: int | None = None,
+    created_at: int,
+    expires_at: int,
+    now: int,
 ) -> dict[str, Any]:
     wait = await approval_wait_for_origin(store, patron, origin_mcp)
-    remaining = wait if remaining_wait_seconds is None else remaining_wait_seconds
+    remaining = remaining_approval_wait_seconds(
+        created_at=created_at,
+        approval_wait_seconds=wait,
+        expires_at=expires_at,
+        now=now,
+    )
     if result.get("status") != "pending":
         remaining = 0
     result["approval_wait_seconds"] = wait
@@ -104,6 +143,7 @@ async def _with_wait_guidance(
         str(result.get("status") or ""),
         remaining_wait_seconds=remaining,
         request_id=str(result.get("request_id") or ""),
+        expires_at=expires_at,
     )
     return result
 
@@ -132,6 +172,9 @@ async def request_payment(
             await _existing_request_result(store, existing),
             patron=patron,
             origin_mcp=existing.origin_mcp,
+            created_at=existing.created_at,
+            expires_at=existing.expires_at,
+            now=clock,
         )
 
     policy, origin_scope = await resolve_request_policy(store, patron, origin, now=clock)
@@ -162,6 +205,9 @@ async def request_payment(
             await _existing_request_result(store, stored),
             patron=patron,
             origin_mcp=stored.origin_mcp,
+            created_at=stored.created_at,
+            expires_at=stored.expires_at,
+            now=clock,
         )
 
     payload = PaymentApprovalRequest(
@@ -204,6 +250,9 @@ async def request_payment(
         },
         patron=patron,
         origin_mcp=origin,
+        created_at=clock,
+        expires_at=decoded.expires_at,
+        now=clock,
     )
 
 
@@ -214,7 +263,7 @@ async def check_payment_status(
     npub: str,
     request_id: str,
     wait_seconds: int | None = 0,
-    now: int | None = None,
+    now: Clock = None,
     sleep: Callable[[float], Awaitable[None]] | None = None,
     monotonic: Callable[[], float] | None = None,
 ) -> dict[str, Any]:
@@ -225,28 +274,43 @@ async def check_payment_status(
     started = clock_mono()
 
     while True:
-        result, origin = await _check_payment_status_once(
-            store, courier, patron=patron, request_id=request_id, now=now,
+        clock = _now(now)
+        result, origin, created_at, expires_at = await _check_payment_status_once(
+            store, courier, patron=patron, request_id=request_id, now=clock,
         )
         pairing_wait = await approval_wait_for_origin(store, patron, origin)
+        remaining = remaining_approval_wait_seconds(
+            created_at=created_at,
+            approval_wait_seconds=pairing_wait,
+            expires_at=expires_at,
+            now=clock,
+        )
         elapsed = max(0.0, clock_mono() - started)
-        if result["status"] != "pending":
+        # Always poll once. After the patron wait window, return immediately
+        # even if the caller asked to wait, so a late approval is not missed
+        # and the call does not hang.
+        if result["status"] != "pending" or remaining <= 0 or requested_wait <= 0:
             return await _with_wait_guidance(
-                store, result, patron=patron, origin_mcp=origin, remaining_wait_seconds=0,
+                store,
+                result,
+                patron=patron,
+                origin_mcp=origin,
+                created_at=created_at,
+                expires_at=expires_at,
+                now=clock,
             )
 
-        if requested_wait <= 0:
-            return await _with_wait_guidance(
-                store, result, patron=patron, origin_mcp=origin, remaining_wait_seconds=pairing_wait,
-            )
-
-        effective_wait = min(requested_wait, pairing_wait)
-        budget = min(effective_wait, MAX_STATUS_WAIT_PER_CALL_SECONDS)
+        budget = min(requested_wait, MAX_STATUS_WAIT_PER_CALL_SECONDS, remaining)
         leftover_budget = budget - elapsed
         if leftover_budget <= 0:
-            remaining = max(0, effective_wait - int(elapsed))
             return await _with_wait_guidance(
-                store, result, patron=patron, origin_mcp=origin, remaining_wait_seconds=remaining,
+                store,
+                result,
+                patron=patron,
+                origin_mcp=origin,
+                created_at=created_at,
+                expires_at=expires_at,
+                now=clock,
             )
 
         await sleeper(min(STATUS_POLL_INTERVAL_SECONDS, leftover_budget))
@@ -259,7 +323,7 @@ async def _check_payment_status_once(
     patron: str,
     request_id: str,
     now: int | None = None,
-) -> tuple[dict[str, Any], str]:
+) -> tuple[dict[str, Any], str, int, int]:
     clock = _now(now)
     if not request_id or not isinstance(request_id, str):
         raise PaymentError("request_id is required")
@@ -271,20 +335,20 @@ async def _check_payment_status_once(
 
     if row.status == "paid":
         receipt = await store.get_receipt_by_hash(patron, row.payment_hash)
-        return _status_result(row, receipt), row.origin_mcp
+        return _status_result(row, receipt), row.origin_mcp, row.created_at, row.expires_at
 
     if row.status != "pending":
-        return _status_result(row, None), row.origin_mcp
+        return _status_result(row, None), row.origin_mcp, row.created_at, row.expires_at
 
     if request_expired(row.expires_at, now=clock):
         row.status = "expired"
         row.updated_at = clock
         await store.update_request(row)
-        return _status_result(row, None), row.origin_mcp
+        return _status_result(row, None), row.origin_mcp, row.created_at, row.expires_at
 
     reply = await courier.collect(patron, row.request_id)
     if reply is None:
-        return _status_result(row, None), row.origin_mcp
+        return _status_result(row, None), row.origin_mcp, row.created_at, row.expires_at
 
     response = verify_signed_reply(reply, patron)
     if response.request_id != row.request_id:
@@ -296,28 +360,28 @@ async def _check_payment_status_once(
         row.status = "denied"
         row.updated_at = clock
         await store.update_request(row)
-        return _status_result(row, None), row.origin_mcp
+        return _status_result(row, None), row.origin_mcp, row.created_at, row.expires_at
 
     if response.decision == "expired":
         row.status = "expired"
         row.error = response.error
         row.updated_at = clock
         await store.update_request(row)
-        return _status_result(row, None), row.origin_mcp
+        return _status_result(row, None), row.origin_mcp, row.created_at, row.expires_at
 
     if response.decision == "failed":
         row.status = "failed"
         row.error = response.error or "payment failed"
         row.updated_at = clock
         await store.update_request(row)
-        return _status_result(row, None), row.origin_mcp
+        return _status_result(row, None), row.origin_mcp, row.created_at, row.expires_at
 
     # approved
     if row.dry_run:
         row.status = "paid"
         row.updated_at = clock
         await store.update_request(row)
-        return _status_result(row, None), row.origin_mcp
+        return _status_result(row, None), row.origin_mcp, row.created_at, row.expires_at
 
     try:
         preimage = require_matching_preimage(response.preimage, row.payment_hash)
@@ -329,7 +393,7 @@ async def _check_payment_status_once(
         raise
 
     receipt = await _record_paid(store, row, preimage, paid_at=response.paid_at or clock)
-    return _status_result(row, receipt), row.origin_mcp
+    return _status_result(row, receipt), row.origin_mcp, row.created_at, row.expires_at
 
 
 HISTORY_STATUSES = {"pending", "paid", "denied", "expired", "failed", "cancelled"}

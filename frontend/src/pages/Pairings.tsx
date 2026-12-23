@@ -250,6 +250,7 @@ export default function Pairings() {
           </button>
         </div>
         <WaitPresetNumber label={t("pairings.wait")} value={waitSeconds} onChange={setWaitSeconds} />
+        <p className="text-xs text-[var(--tb-muted)]">{t("pairings.waitHint")}</p>
         <p className="text-xs text-[var(--tb-muted)]">{t("pairings.originHint")}</p>
       </form>
       {error && <p className="text-sm text-[var(--tb-err-ink)]">{error}</p>}

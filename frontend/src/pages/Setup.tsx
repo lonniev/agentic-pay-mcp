@@ -141,6 +141,7 @@ export default function Setup() {
               </select>
             </label>
             <WaitPresetNumber label={t("pairings.wait")} value={waitSeconds} onChange={setWaitSeconds} />
+            <p className="text-xs text-[var(--tb-muted)]">{t("pairings.waitHint")}</p>
             <button type="submit" className="chip chip-accent w-fit" disabled={busy || !origin.trim() || !entryId}>
               <Link2 size={16} aria-hidden />
               {t("setup.pairSave")}

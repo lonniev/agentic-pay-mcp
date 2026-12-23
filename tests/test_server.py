@@ -59,6 +59,9 @@ async def test_check_payment_status_accepts_wait_seconds():
     request = next(t for t in tools if t.name == "agentic_pay_request_payment")
     description = request.description or ""
     assert "Do not ask the user to reply or confirm in chat" in description
+    status_description = tool.description or ""
+    assert "approval_wait_seconds" in status_description
+    assert "expires_at" in status_description
 
 
 async def test_standard_and_domain_tools_are_registered():
