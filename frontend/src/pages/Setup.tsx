@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Link2 } from "lucide-react";
 import { tourTarget, useTour } from "@tollbooth-dpyc/web/react";
 import { readNwcEntryChoices, savePairing, testWatchPing, type NwcEntryRow } from "../lib/mcp.ts";
 import { useT } from "../i18n/index.ts";
@@ -111,7 +112,15 @@ export default function Setup() {
           >
             <label className="grid gap-1 text-sm">
               {t("pairings.origin")}
-              <input className="field" value={origin} onChange={(e) => setOrigin(e.target.value)} />
+              <input
+                className="field"
+                value={origin}
+                onChange={(e) => setOrigin(e.target.value)}
+                placeholder={t("pairings.originPlaceholder")}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <span className="text-xs text-[var(--tb-muted)]">{t("pairings.originHint")}</span>
             </label>
             <label className="grid gap-1 text-sm">
               {t("pairings.nwc")}
@@ -124,6 +133,7 @@ export default function Setup() {
               </select>
             </label>
             <button type="submit" className="chip chip-accent w-fit" disabled={busy || !origin.trim() || !entryId}>
+              <Link2 size={16} aria-hidden />
               {t("setup.pairSave")}
             </button>
             <Link to="/pairings" className="chip w-fit">

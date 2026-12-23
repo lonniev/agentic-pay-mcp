@@ -584,10 +584,15 @@ async def save_pairing(
 ) -> dict[str, Any]:
     """Create or update a pairing of one Tollbooth DPYC MCP and one NWC entry.
 
-    A new pairing copies the patron-level policy unless caps or pause are given.
+    ``origin_mcp`` may be the MCP service name, the operator npub, a NIP-05
+    address, a frontend URL that pairs to the MCP, or the add-connector MCP
+    URL. The pairing is stored under the MCP service name so a payment
+    request whose ``origin_mcp`` matches still finds it. A new pairing copies
+    the patron-level policy unless caps or pause are given.
 
     Args:
-        origin_mcp: Name of the Tollbooth DPYC MCP this pairing covers.
+        origin_mcp: Tollbooth DPYC MCP identity: service name, operator npub,
+            NIP-05 address, frontend URL, or add-connector MCP URL.
         nwc_entry_id: UUID of a saved NWC entry.
         max_sats_per_request: Optional cap for this pairing.
         max_requests_per_hour: Optional hourly cap for this pairing.
