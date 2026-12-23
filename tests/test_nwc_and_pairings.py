@@ -304,6 +304,7 @@ async def test_new_pairing_copies_patron_policy(store, patron):
     assert saved["max_sats_per_request"] == 77
     assert saved["max_requests_per_hour"] == 4
     assert saved["paused"] is True
+    assert saved["approval_wait_seconds"] == 120
 
 
 async def test_sqlite_nwc_tables_have_no_wallet_secret_columns():

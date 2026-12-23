@@ -173,6 +173,7 @@ export interface PairingRow {
   max_sats_per_request: number;
   max_requests_per_hour: number;
   paused: boolean;
+  approval_wait_seconds: number;
   created_at: number;
   updated_at: number;
 }
@@ -233,6 +234,7 @@ export async function savePairing(args: {
   max_sats_per_request?: number;
   max_requests_per_hour?: number;
   paused?: boolean;
+  approval_wait_seconds?: number;
   pairing_id?: string;
 }): Promise<PairingRow & { success: boolean }> {
   return refuse(await callTool<PairingRow & { success: boolean }>("save_pairing", args), "save_pairing");
@@ -250,14 +252,17 @@ export async function setPairingPolicy(
   maxSatsPerRequest: number,
   maxRequestsPerHour: number,
   paused: boolean,
+  approvalWaitSeconds?: number,
 ): Promise<PairingRow & { success: boolean }> {
+  const args: Record<string, unknown> = {
+    pairing_id: pairingId,
+    max_sats_per_request: maxSatsPerRequest,
+    max_requests_per_hour: maxRequestsPerHour,
+    paused,
+  };
+  if (approvalWaitSeconds !== undefined) args.approval_wait_seconds = approvalWaitSeconds;
   return refuse(
-    await callTool<PairingRow & { success: boolean }>("set_pairing_policy", {
-      pairing_id: pairingId,
-      max_sats_per_request: maxSatsPerRequest,
-      max_requests_per_hour: maxRequestsPerHour,
-      paused,
-    }),
+    await callTool<PairingRow & { success: boolean }>("set_pairing_policy", args),
     "set_pairing_policy",
   );
 }

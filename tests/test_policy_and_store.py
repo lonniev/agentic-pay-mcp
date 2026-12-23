@@ -151,6 +151,7 @@ async def test_get_store_uses_the_runtime_vault_when_no_database_url(monkeypatch
     assert isinstance(store, NeonStore)
     assert any("op_agentic.agentic_pay_requests" in sql for sql in vault.statements)
     assert any("op_agentic.agentic_pay_nwc_entries" in sql for sql in vault.statements)
+    assert any("approval_wait_seconds" in sql for sql in vault.statements)
     reset_store()
 
 

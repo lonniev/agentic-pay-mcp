@@ -19,6 +19,9 @@ import { useT } from "../i18n/index.ts";
 
 const PAGE = 20;
 const DEFAULT_POLICY_HASH = "#default-policy";
+const DEFAULT_WAIT = 120;
+const MIN_WAIT = 10;
+const MAX_WAIT = 600;
 
 const QUOTE_CLASS = {
   root: "card px-4 py-5 text-center",
@@ -38,6 +41,7 @@ export default function Pairings() {
   const [entries, setEntries] = useState<NwcEntryRow[]>([]);
   const [origin, setOrigin] = useState("");
   const [entryId, setEntryId] = useState("");
+  const [waitSeconds, setWaitSeconds] = useState(DEFAULT_WAIT);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState(0);
@@ -90,8 +94,13 @@ export default function Pairings() {
     setError("");
     setSaved("");
     try {
-      await savePairing({ origin_mcp: origin.trim(), nwc_entry_id: entryId });
+      await savePairing({
+        origin_mcp: origin.trim(),
+        nwc_entry_id: entryId,
+        approval_wait_seconds: waitSeconds,
+      });
       setOrigin("");
+      setWaitSeconds(DEFAULT_WAIT);
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -141,6 +150,7 @@ export default function Pairings() {
         row.max_sats_per_request,
         row.max_requests_per_hour,
         row.paused,
+        row.approval_wait_seconds,
       );
       setRows((current) => current.map((item) => (item.pairing_id === updated.pairing_id ? { ...item, ...updated } : item)));
       setSaved(t("policy.pairingSaved"));
@@ -180,7 +190,7 @@ export default function Pairings() {
           void create();
         }}
       >
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_5.75rem_auto] sm:items-end">
           <label className="grid gap-1 text-sm sm:col-start-1 sm:row-start-1">
             {t("pairings.origin")}
             <input
@@ -202,10 +212,21 @@ export default function Pairings() {
               ))}
             </select>
           </label>
-          <p className="text-xs text-[var(--tb-muted)] sm:col-span-3 sm:row-start-2">{t("pairings.originHint")}</p>
+          <label className="grid gap-1 text-sm sm:col-start-3 sm:row-start-1">
+            {t("pairings.wait")}
+            <input
+              className="field"
+              type="number"
+              min={MIN_WAIT}
+              max={MAX_WAIT}
+              value={waitSeconds}
+              onChange={(e) => setWaitSeconds(Number(e.target.value))}
+            />
+          </label>
+          <p className="text-xs text-[var(--tb-muted)] sm:col-span-4 sm:row-start-2">{t("pairings.originHint")}</p>
           <button
             type="submit"
-            className="chip chip-accent sm:col-start-3 sm:row-start-1"
+            className="chip chip-accent sm:col-start-4 sm:row-start-1"
             disabled={busy || !origin.trim() || !entryId}
           >
             <Link2 size={16} aria-hidden />
@@ -226,7 +247,7 @@ export default function Pairings() {
       ) : rows.length ? (
         <>
           <div className="card overflow-hidden" {...tourTarget("pairings.table")}>
-            <TableShell classNames={{ root: "overflow-x-auto", table: "w-full min-w-[40rem] text-left text-sm" }}>
+            <TableShell classNames={{ root: "overflow-x-auto", table: "w-full min-w-[44rem] text-left text-sm" }}>
               <thead>
                 <tr className="border-b border-[var(--tb-line)] bg-[var(--tb-surface-2)] text-[var(--tb-muted)]">
                   <th className="px-4 py-3 font-medium">{t("pairings.col.mcp")}</th>
@@ -250,6 +271,7 @@ export default function Pairings() {
                       {t("pairings.policySummary", {
                         sats: String(row.max_sats_per_request),
                         hour: String(row.max_requests_per_hour),
+                        wait: String(row.approval_wait_seconds ?? DEFAULT_WAIT),
                       })}
                       {row.paused ? ` · ${t("pairings.paused")}` : ""}
                     </td>
@@ -316,6 +338,17 @@ export default function Pairings() {
               max={1000}
               value={editingRow.max_requests_per_hour}
               onChange={(e) => patch(editingRow.pairing_id, { max_requests_per_hour: Number(e.target.value) })}
+            />
+          </label>
+          <label className="grid gap-1 text-sm">
+            {t("pairings.wait")}
+            <input
+              className="field"
+              type="number"
+              min={MIN_WAIT}
+              max={MAX_WAIT}
+              value={editingRow.approval_wait_seconds ?? DEFAULT_WAIT}
+              onChange={(e) => patch(editingRow.pairing_id, { approval_wait_seconds: Number(e.target.value) })}
             />
           </label>
           <label className="flex items-center gap-3 text-sm">

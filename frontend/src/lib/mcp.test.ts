@@ -6,7 +6,7 @@ vi.mock("@tollbooth-dpyc/web", async () => {
 });
 
 import { callTool } from "@tollbooth-dpyc/web";
-import { listNwcEntries, listPairings, listPendingRequests, listReceipts, setPolicy } from "./mcp.ts";
+import { listNwcEntries, listPairings, listPendingRequests, listReceipts, setPairingPolicy, setPolicy } from "./mcp.ts";
 
 const mocked = vi.mocked(callTool);
 
@@ -58,6 +58,31 @@ describe("mcp client", () => {
       max_sats_per_request: 1000,
       max_requests_per_hour: 5,
       paused: true,
+    });
+  });
+
+  it("writes pairing policy with the approval wait", async () => {
+    mocked.mockResolvedValue({
+      success: true,
+      pairing_id: "p1",
+      origin_mcp: "schwab-mcp",
+      nwc_entry_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      nwc_name: "Agent wallet",
+      nwc_available: true,
+      max_sats_per_request: 100,
+      max_requests_per_hour: 5,
+      paused: false,
+      approval_wait_seconds: 90,
+      created_at: 1,
+      updated_at: 1,
+    });
+    await setPairingPolicy("p1", 100, 5, false, 90);
+    expect(mocked).toHaveBeenCalledWith("set_pairing_policy", {
+      pairing_id: "p1",
+      max_sats_per_request: 100,
+      max_requests_per_hour: 5,
+      paused: false,
+      approval_wait_seconds: 90,
     });
   });
 

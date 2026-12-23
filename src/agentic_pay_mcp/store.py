@@ -17,6 +17,8 @@ from typing import Any, Protocol
 from agentic_pay_mcp.errors import PaymentError
 from agentic_pay_mcp.policy import PatronPolicy, default_policy
 
+DEFAULT_APPROVAL_WAIT_SECONDS = 120
+
 REQUESTS = "agentic_pay_requests"
 RECEIPTS = "agentic_pay_receipts"
 POLICIES = "agentic_pay_policies"
@@ -32,6 +34,10 @@ REQUEST_COLUMNS = (
 RECEIPT_COLUMNS = (
     "receipt_id, request_id, patron_npub, payment_hash, amount_sats, preimage, "
     "paid_at, description, origin_mcp, bolt11"
+)
+PAIRING_COLUMNS = (
+    "pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request, "
+    "max_requests_per_hour, paused, approval_wait_seconds, created_at, updated_at"
 )
 
 
@@ -128,6 +134,7 @@ class Pairing:
     paused: bool
     created_at: int
     updated_at: int
+    approval_wait_seconds: int = DEFAULT_APPROVAL_WAIT_SECONDS
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -138,6 +145,7 @@ class Pairing:
             "max_sats_per_request": self.max_sats_per_request,
             "max_requests_per_hour": self.max_requests_per_hour,
             "paused": self.paused,
+            "approval_wait_seconds": self.approval_wait_seconds,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
@@ -240,11 +248,23 @@ _DDL = [
         max_sats_per_request INTEGER NOT NULL,
         max_requests_per_hour INTEGER NOT NULL,
         paused INTEGER NOT NULL DEFAULT 0,
+        approval_wait_seconds INTEGER NOT NULL DEFAULT 120,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         UNIQUE (patron_npub, origin_mcp)
     )""",
 ]
+
+
+def _pairing_wait_seconds(row: dict[str, Any]) -> int:
+    raw = row.get("approval_wait_seconds")
+    if raw is None or raw == "":
+        return DEFAULT_APPROVAL_WAIT_SECONDS
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_APPROVAL_WAIT_SECONDS
+    return value if value > 0 else DEFAULT_APPROVAL_WAIT_SECONDS
 
 
 def _row_to_request(row: dict[str, Any]) -> PaymentRequest:
@@ -312,6 +332,7 @@ def _row_to_pairing(row: dict[str, Any]) -> Pairing:
         paused=bool(int(row.get("paused") or 0)),
         created_at=int(row["created_at"]),
         updated_at=int(row["updated_at"]),
+        approval_wait_seconds=_pairing_wait_seconds(row),
     )
 
 
@@ -504,8 +525,18 @@ class SqliteStore:
         with self._lock:
             for stmt in _DDL:
                 self._conn.execute(stmt)
+            self._migrate_pairing_wait_sqlite()
             self._conn.commit()
         self._schema_done = True
+
+    def _migrate_pairing_wait_sqlite(self) -> None:
+        rows = [dict(r) for r in self._conn.execute(f"PRAGMA table_info({PAIRINGS})").fetchall()]
+        names = {str(row["name"]) for row in rows}
+        if "approval_wait_seconds" not in names:
+            self._conn.execute(
+                f"ALTER TABLE {PAIRINGS} ADD COLUMN approval_wait_seconds "
+                f"INTEGER NOT NULL DEFAULT {DEFAULT_APPROVAL_WAIT_SECONDS}"
+            )
 
     def _execute(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
         with self._lock:
@@ -754,8 +785,7 @@ class SqliteStore:
     async def get_pairing(self, patron_npub: str, pairing_id: str) -> Pairing | None:
         await self.ensure_schema()
         rows = self._execute(
-            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
-                       max_requests_per_hour, paused, created_at, updated_at
+            f"""SELECT {PAIRING_COLUMNS}
                 FROM {PAIRINGS} WHERE patron_npub = ? AND pairing_id = ?""",
             (patron_npub, pairing_id),
         )
@@ -764,8 +794,7 @@ class SqliteStore:
     async def get_pairing_by_origin(self, patron_npub: str, origin_mcp: str) -> Pairing | None:
         await self.ensure_schema()
         rows = self._execute(
-            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
-                       max_requests_per_hour, paused, created_at, updated_at
+            f"""SELECT {PAIRING_COLUMNS}
                 FROM {PAIRINGS} WHERE patron_npub = ? AND origin_mcp = ?""",
             (patron_npub, origin_mcp),
         )
@@ -776,19 +805,20 @@ class SqliteStore:
         self._execute(
             f"""INSERT INTO {PAIRINGS} (
                     pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
-                    max_requests_per_hour, paused, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    max_requests_per_hour, paused, approval_wait_seconds, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (pairing_id) DO UPDATE SET
                     origin_mcp = excluded.origin_mcp,
                     nwc_entry_id = excluded.nwc_entry_id,
                     max_sats_per_request = excluded.max_sats_per_request,
                     max_requests_per_hour = excluded.max_requests_per_hour,
                     paused = excluded.paused,
+                    approval_wait_seconds = excluded.approval_wait_seconds,
                     updated_at = excluded.updated_at""",
             (
                 row.pairing_id, row.patron_npub, row.origin_mcp, row.nwc_entry_id,
                 row.max_sats_per_request, row.max_requests_per_hour, int(row.paused),
-                row.created_at, row.updated_at,
+                row.approval_wait_seconds, row.created_at, row.updated_at,
             ),
         )
         return row
@@ -810,8 +840,7 @@ class SqliteStore:
         )
         total = int(count_rows[0]["n"]) if count_rows else 0
         rows = self._execute(
-            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
-                       max_requests_per_hour, paused, created_at, updated_at
+            f"""SELECT {PAIRING_COLUMNS}
                 FROM {PAIRINGS} WHERE patron_npub = ?
                 ORDER BY origin_mcp COLLATE NOCASE, pairing_id LIMIT ? OFFSET ?""",
             (patron_npub, limit, offset),
@@ -852,6 +881,10 @@ class NeonStore:
                 .replace(PAIRINGS, self._t(PAIRINGS))
             )
             await self._execute(qualified)
+        await self._execute(
+            f"ALTER TABLE {self._t(PAIRINGS)} ADD COLUMN IF NOT EXISTS "
+            f"approval_wait_seconds INTEGER NOT NULL DEFAULT {DEFAULT_APPROVAL_WAIT_SECONDS}"
+        )
         self._schema_done = True
 
     async def get_request(self, patron_npub: str, request_id: str) -> PaymentRequest | None:
@@ -1110,8 +1143,7 @@ class NeonStore:
     async def get_pairing(self, patron_npub: str, pairing_id: str) -> Pairing | None:
         await self.ensure_schema()
         rows = await self._execute(
-            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
-                       max_requests_per_hour, paused, created_at, updated_at
+            f"""SELECT {PAIRING_COLUMNS}
                 FROM {self._t(PAIRINGS)} WHERE patron_npub = $1 AND pairing_id = $2""",
             [patron_npub, pairing_id],
         )
@@ -1120,8 +1152,7 @@ class NeonStore:
     async def get_pairing_by_origin(self, patron_npub: str, origin_mcp: str) -> Pairing | None:
         await self.ensure_schema()
         rows = await self._execute(
-            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
-                       max_requests_per_hour, paused, created_at, updated_at
+            f"""SELECT {PAIRING_COLUMNS}
                 FROM {self._t(PAIRINGS)} WHERE patron_npub = $1 AND origin_mcp = $2""",
             [patron_npub, origin_mcp],
         )
@@ -1132,19 +1163,20 @@ class NeonStore:
         await self._execute(
             f"""INSERT INTO {self._t(PAIRINGS)} (
                     pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
-                    max_requests_per_hour, paused, created_at, updated_at
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    max_requests_per_hour, paused, approval_wait_seconds, created_at, updated_at
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
                 ON CONFLICT (pairing_id) DO UPDATE SET
                     origin_mcp = excluded.origin_mcp,
                     nwc_entry_id = excluded.nwc_entry_id,
                     max_sats_per_request = excluded.max_sats_per_request,
                     max_requests_per_hour = excluded.max_requests_per_hour,
                     paused = excluded.paused,
+                    approval_wait_seconds = excluded.approval_wait_seconds,
                     updated_at = excluded.updated_at""",
             [
                 row.pairing_id, row.patron_npub, row.origin_mcp, row.nwc_entry_id,
                 row.max_sats_per_request, row.max_requests_per_hour, int(row.paused),
-                row.created_at, row.updated_at,
+                row.approval_wait_seconds, row.created_at, row.updated_at,
             ],
         )
         return row
@@ -1167,8 +1199,7 @@ class NeonStore:
         )
         total = int(count_rows[0]["n"]) if count_rows else 0
         rows = await self._execute(
-            f"""SELECT pairing_id, patron_npub, origin_mcp, nwc_entry_id, max_sats_per_request,
-                       max_requests_per_hour, paused, created_at, updated_at
+            f"""SELECT {PAIRING_COLUMNS}
                 FROM {table} WHERE patron_npub = $1
                 ORDER BY origin_mcp, pairing_id LIMIT $2 OFFSET $3""",
             [patron_npub, limit, offset],
