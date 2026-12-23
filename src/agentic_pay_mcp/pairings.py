@@ -11,9 +11,17 @@ from agentic_pay_mcp.nwc import require_entry_id
 from agentic_pay_mcp.origin import resolve_origin_mcp
 from agentic_pay_mcp.policy import PatronPolicy, validate_policy_values
 from agentic_pay_mcp.protocol import clip_origin
-from agentic_pay_mcp.store import Pairing, PaymentStore, load_policy, require_npub
+from agentic_pay_mcp.store import (
+    DEFAULT_APPROVAL_WAIT_SECONDS,
+    Pairing,
+    PaymentStore,
+    load_policy,
+    require_npub,
+)
 
 MAX_PAGE = 100
+MIN_APPROVAL_WAIT_SECONDS = 10
+MAX_APPROVAL_WAIT_SECONDS = 600
 
 
 def _now(now: int | None) -> int:
@@ -25,6 +33,26 @@ def require_origin_mcp(origin_mcp: str) -> str:
     if not origin:
         raise PaymentError("origin_mcp is required")
     return origin
+
+
+def validate_approval_wait_seconds(value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise PaymentError("approval_wait_seconds must be an integer")
+    if value < MIN_APPROVAL_WAIT_SECONDS or value > MAX_APPROVAL_WAIT_SECONDS:
+        raise PaymentError(
+            f"approval_wait_seconds must be between {MIN_APPROVAL_WAIT_SECONDS} "
+            f"and {MAX_APPROVAL_WAIT_SECONDS}"
+        )
+    return value
+
+
+async def approval_wait_for_origin(store: PaymentStore, patron_npub: str, origin_mcp: str) -> int:
+    origin = clip_origin(origin_mcp)
+    if origin:
+        pairing = await store.get_pairing_by_origin(patron_npub, origin)
+        if pairing is not None:
+            return pairing.approval_wait_seconds
+    return DEFAULT_APPROVAL_WAIT_SECONDS
 
 
 def pairing_as_policy(pairing: Pairing) -> PatronPolicy:
@@ -99,6 +127,7 @@ async def save_pairing(
     max_sats_per_request: int | None = None,
     max_requests_per_hour: int | None = None,
     paused: bool | None = None,
+    approval_wait_seconds: int | None = None,
     pairing_id: str = "",
     now: int | None = None,
 ) -> dict[str, Any]:
@@ -123,12 +152,14 @@ async def save_pairing(
         sats = fallback.max_sats_per_request if max_sats_per_request is None else max_sats_per_request
         hourly = fallback.max_requests_per_hour if max_requests_per_hour is None else max_requests_per_hour
         pause = fallback.paused if paused is None else paused
+        wait = DEFAULT_APPROVAL_WAIT_SECONDS if approval_wait_seconds is None else approval_wait_seconds
         created = clock
         new_id = str(uuid.uuid4())
     else:
         sats = existing.max_sats_per_request if max_sats_per_request is None else max_sats_per_request
         hourly = existing.max_requests_per_hour if max_requests_per_hour is None else max_requests_per_hour
         pause = existing.paused if paused is None else paused
+        wait = existing.approval_wait_seconds if approval_wait_seconds is None else approval_wait_seconds
         created = existing.created_at
         new_id = existing.pairing_id
         other = await store.get_pairing_by_origin(patron, origin)
@@ -136,6 +167,7 @@ async def save_pairing(
             raise PaymentError("this origin MCP already has a pairing")
 
     sats, hourly, pause = validate_policy_values(sats, hourly, pause)
+    wait = validate_approval_wait_seconds(wait)
     stored = await store.upsert_pairing(
         Pairing(
             pairing_id=new_id,
@@ -147,6 +179,7 @@ async def save_pairing(
             paused=pause,
             created_at=created,
             updated_at=clock,
+            approval_wait_seconds=wait,
         )
     )
     return {"success": True, **(await _decorate(store, stored))}
@@ -176,6 +209,7 @@ async def set_pairing_policy(
     max_sats_per_request: int,
     max_requests_per_hour: int,
     paused: bool,
+    approval_wait_seconds: int | None = None,
     now: int | None = None,
 ) -> dict[str, Any]:
     patron = require_npub(npub)
@@ -190,6 +224,7 @@ async def set_pairing_policy(
         max_sats_per_request=max_sats_per_request,
         max_requests_per_hour=max_requests_per_hour,
         paused=paused,
+        approval_wait_seconds=approval_wait_seconds,
         pairing_id=existing.pairing_id,
         now=now,
     )

@@ -17,6 +17,7 @@ export default function Setup() {
   const [entries, setEntries] = useState<NwcEntryRow[]>([]);
   const [origin, setOrigin] = useState("");
   const [entryId, setEntryId] = useState("");
+  const [waitSeconds, setWaitSeconds] = useState(120);
 
   const loadEntries = useCallback(async () => {
     try {
@@ -51,9 +52,14 @@ export default function Setup() {
     setError("");
     setMessage("");
     try {
-      await savePairing({ origin_mcp: origin.trim(), nwc_entry_id: entryId });
+      await savePairing({
+        origin_mcp: origin.trim(),
+        nwc_entry_id: entryId,
+        approval_wait_seconds: waitSeconds,
+      });
       setMessage(t("setup.pairOk"));
       setOrigin("");
+      setWaitSeconds(120);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -131,6 +137,17 @@ export default function Setup() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="grid gap-1 text-sm">
+              {t("pairings.wait")}
+              <input
+                className="field"
+                type="number"
+                min={10}
+                max={600}
+                value={waitSeconds}
+                onChange={(e) => setWaitSeconds(Number(e.target.value))}
+              />
             </label>
             <button type="submit" className="chip chip-accent w-fit" disabled={busy || !origin.trim() || !entryId}>
               <Link2 size={16} aria-hidden />

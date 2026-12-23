@@ -64,18 +64,20 @@ watch a request without paying twice for the answer.
    second Courier send for the same `(patron_npub, payment_hash)`.
 4. The Pricing Studio Watch app receives a kind-1059 gift wrap tagged `["t", "dpyc-approval"]` whose
    payload `kind` is `payment_approval`.
-5. `agentic_pay_check_payment_status` collects the signed reply. An
-   `approved` decision is recorded only when the preimage hashes to the
-   stored payment hash.
+5. The calling agent polls `agentic_pay_check_payment_status` with
+   `wait_seconds` and does not ask the patron to reply in chat. Each call
+   waits on the server for at most 25 seconds and returns as soon as the
+   signed reply arrives. An `approved` decision is recorded only when the
+   preimage hashes to the stored payment hash.
 6. If the patron paid by QR instead, `agentic_pay_submit_manual_preimage`
    performs the same hash check.
 
 Default policy: `max_sats_per_request=100000`, `max_requests_per_hour=30`,
 `paused=false`. The Pairings page holds that default policy below the pairing
 list. A payment request whose `origin_mcp` matches a pairing uses
-that pairing's caps, hourly count, and pause. A request with no matching
-pairing keeps the patron-level policy, which is the behavior existing patrons
-already have. `agentic_pay_save_pairing` accepts an MCP service name, an
+that pairing's caps, hourly count, pause, and `approval_wait_seconds`
+(default 120). A request with no matching pairing keeps the patron-level
+policy, which is the behavior existing patrons already have. `agentic_pay_save_pairing` accepts an MCP service name, an
 operator npub, a NIP-05 address, a frontend URL, or an add-connector MCP URL,
 and stores the MCP service name.
 

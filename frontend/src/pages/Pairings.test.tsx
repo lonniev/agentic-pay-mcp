@@ -17,7 +17,7 @@ vi.mock("../lib/mcp.ts", () => ({
   setPairingPolicy: vi.fn(),
 }));
 
-import { getPolicy, listPairings, readNwcEntryChoices, savePairing, setPolicy } from "../lib/mcp.ts";
+import { getPolicy, listPairings, readNwcEntryChoices, savePairing, setPairingPolicy, setPolicy } from "../lib/mcp.ts";
 
 await registerAgenticPay();
 
@@ -30,6 +30,7 @@ const first = {
   max_sats_per_request: 100,
   max_requests_per_hour: 5,
   paused: false,
+  approval_wait_seconds: 120,
   created_at: 1,
   updated_at: 1,
 };
@@ -44,6 +45,7 @@ const second = {
   max_sats_per_request: 50,
   max_requests_per_hour: 2,
   paused: true,
+  approval_wait_seconds: 45,
 };
 
 function policy() {
@@ -84,6 +86,9 @@ describe("Pairings", () => {
     expect(screen.getByText("schwab-mcp")).toBeInTheDocument();
     expect(screen.getAllByText("Agent wallet").length).toBeGreaterThan(0);
     expect(screen.getByText("NWC entry unavailable")).toBeInTheDocument();
+    expect(screen.getByText("100 sats · 5 / hour · 120s")).toBeInTheDocument();
+    expect(screen.getByText("50 sats · 2 / hour · 45s · Paused")).toBeInTheDocument();
+    expect(screen.getByLabelText("Wait (s)")).toHaveValue(120);
     expect(screen.getByRole("heading", { name: "Default policy" })).toBeInTheDocument();
     expect(screen.getByText("100,000 sats · 30 / hour · Live")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save default policy" })).not.toBeInTheDocument();
@@ -196,10 +201,46 @@ describe("Pairings", () => {
       expect(savePairing).toHaveBeenCalledWith({
         origin_mcp: "https://goodearth.tollbooth-dpyc.com",
         nwc_entry_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        approval_wait_seconds: 120,
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: /Default policy/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save default policy" }));
     await waitFor(() => expect(setPolicy).toHaveBeenCalledWith(100000, 30, false));
+  });
+
+  it("saves a custom wait when pairing and edits wait on an existing pairing", async () => {
+    vi.mocked(readNwcEntryChoices).mockResolvedValue([
+      { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Agent wallet", updated_at: 1 },
+    ]);
+    vi.mocked(getPolicy).mockResolvedValue(policy());
+    vi.mocked(listPairings).mockResolvedValue({
+      success: true,
+      total: 1,
+      limit: 20,
+      offset: 0,
+      rows: [first],
+    });
+    vi.mocked(savePairing).mockResolvedValue({ success: true, ...first, approval_wait_seconds: 180 });
+    vi.mocked(setPairingPolicy).mockResolvedValue({ success: true, ...first, approval_wait_seconds: 90 });
+    show();
+    expect(await screen.findByText("schwab-mcp")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("npub, NIP-05, site URL, or MCP URL"), {
+      target: { value: "goodearth-mcp" },
+    });
+    fireEvent.change(screen.getByLabelText("Wait (s)"), { target: { value: "180" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pair" }));
+    await waitFor(() =>
+      expect(savePairing).toHaveBeenCalledWith({
+        origin_mcp: "goodearth-mcp",
+        nwc_entry_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        approval_wait_seconds: 180,
+      }),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Policy" })[0]);
+    const waitFields = screen.getAllByLabelText("Wait (s)");
+    fireEvent.change(waitFields[waitFields.length - 1], { target: { value: "90" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save pairing policy" }));
+    await waitFor(() => expect(setPairingPolicy).toHaveBeenCalledWith("p1", 100, 5, false, 90));
   });
 });

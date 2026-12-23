@@ -52,6 +52,14 @@ mcp = FastMCP(
         "## Tools\n"
         "agentic_pay_request_payment decodes the invoice and asks the patron to approve.\n"
         "agentic_pay_check_payment_status collects the signed reply from the Pricing Studio Watch app.\n"
+        "After agentic_pay_request_payment, do not ask the user to reply or confirm in chat. "
+        "Call agentic_pay_check_payment_status immediately with wait_seconds set to the "
+        "returned approval_wait_seconds, and keep polling until status leaves pending "
+        "(paid, denied, expired, failed, or cancelled). Each check waits on the server "
+        "for at most wait_seconds_per_call seconds and returns remaining_wait_seconds. "
+        "When remaining_wait_seconds is greater than 0 and status is still pending, call "
+        "agentic_pay_check_payment_status again immediately with that remaining wait. "
+        "When status is paid, proceed with the returned preimage.\n"
         "agentic_pay_list_pending_requests returns open invoices for QR payment.\n"
         "agentic_pay_submit_manual_preimage settles a request the patron paid by QR.\n"
         "agentic_pay_list_receipts is the paginated history.\n"
@@ -59,6 +67,7 @@ mcp = FastMCP(
         "agentic_pay_sync_nwc_entries / agentic_pay_list_nwc_entries store NWC entry IDs and names.\n"
         "agentic_pay_rename_nwc_entry / agentic_pay_remove_nwc_entry serve the Agentic Pay frontend.\n"
         "agentic_pay_list_pairings / agentic_pay_save_pairing associate a Tollbooth DPYC MCP with an NWC entry.\n"
+        "Each pairing stores approval_wait_seconds (default 120) for the hands-free approval wait.\n"
         "agentic_pay_test_watch_ping sends a non-spending dry-run Courier ping.\n"
         "The broker never stores NWC URIs, wallet secrets, macaroons, or private keys.\n\n"
         "## Onboarding\n"
@@ -229,7 +238,7 @@ _DOMAIN_TOOLS = [
         category="write",
         title="Set pairing policy",
         behavior=WRITES,
-        intent="Set caps and pause for one pairing",
+        intent="Set caps, pause, and approval wait for one pairing",
     ),
 ]
 
@@ -303,6 +312,12 @@ async def request_payment(
     A second call for the same invoice returns the existing pending request
     or paid receipt and does not send another Courier DM.
 
+    Do not ask the user to reply or confirm in chat after this call.
+    Call agentic_pay_check_payment_status immediately with the returned
+    request_id and wait_seconds set to approval_wait_seconds (default 120).
+    Keep polling until status leaves pending, then proceed with the preimage
+    when status is paid.
+
     Args:
         bolt11: Lightning invoice the patron is asked to pay.
         origin_mcp: Optional name of the MCP that asked for payment.
@@ -318,6 +333,7 @@ async def request_payment(
 @runtime.paid_tool(CHECK_PAYMENT_STATUS_UUID)
 async def check_payment_status(
     request_id: str,
+    wait_seconds: int = 0,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Collect a signed payment-approval response and return the request status.
@@ -325,12 +341,21 @@ async def check_payment_status(
     When the patron approved and paid, the response includes the preimage
     after sha256(preimage) is checked against the invoice payment hash.
 
+    Do not ask the user to reply or confirm in chat. Pass wait_seconds from
+    the pairing approval window (default 120). This call waits on the server,
+    polling Nostr relays about every 2.5 seconds, and returns as soon as a
+    signed reply arrives. Each call waits at most 25 seconds so MCP clients
+    and gateways do not time out. If status is still pending and
+    remaining_wait_seconds is greater than 0, call this tool again immediately
+    with wait_seconds set to remaining_wait_seconds.
+
     Args:
         request_id: The id returned by agentic_pay_request_payment.
+        wait_seconds: Seconds to keep collecting a signed reply. 0 returns at once.
     """
     store, courier = await _deps()
     return await service.check_payment_status(
-        store, courier, npub=npub, request_id=request_id,
+        store, courier, npub=npub, request_id=request_id, wait_seconds=wait_seconds,
     )
 
 
@@ -579,6 +604,7 @@ async def save_pairing(
     max_sats_per_request: int | None = None,
     max_requests_per_hour: int | None = None,
     paused: bool | None = None,
+    approval_wait_seconds: int | None = None,
     pairing_id: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
@@ -588,7 +614,8 @@ async def save_pairing(
     address, a frontend URL that pairs to the MCP, or the add-connector MCP
     URL. The pairing is stored under the MCP service name so a payment
     request whose ``origin_mcp`` matches still finds it. A new pairing copies
-    the patron-level policy unless caps or pause are given.
+    the patron-level policy unless caps or pause are given. Approval wait
+    defaults to 120 seconds.
 
     Args:
         origin_mcp: Tollbooth DPYC MCP identity: service name, operator npub,
@@ -597,6 +624,7 @@ async def save_pairing(
         max_sats_per_request: Optional cap for this pairing.
         max_requests_per_hour: Optional hourly cap for this pairing.
         paused: Optional pause switch for this pairing.
+        approval_wait_seconds: Seconds the calling agent should wait for approval (10-600, default 120).
         pairing_id: Existing pairing to update. Empty creates or updates by origin MCP.
     """
     store, _courier = await _deps()
@@ -608,6 +636,7 @@ async def save_pairing(
         max_sats_per_request=max_sats_per_request,
         max_requests_per_hour=max_requests_per_hour,
         paused=paused,
+        approval_wait_seconds=approval_wait_seconds,
         pairing_id=pairing_id,
     )
 
@@ -634,15 +663,17 @@ async def set_pairing_policy(
     max_sats_per_request: int,
     max_requests_per_hour: int,
     paused: bool,
+    approval_wait_seconds: int | None = None,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Set caps and pause for one pairing.
+    """Set caps, pause, and approval wait for one pairing.
 
     Args:
         pairing_id: The pairing whose policy to change.
         max_sats_per_request: Maximum decoded invoice amount this pairing will consider.
         max_requests_per_hour: Maximum new payment requests for this pairing in a rolling hour.
         paused: When true, new spending requests for this pairing are refused.
+        approval_wait_seconds: Seconds the calling agent should wait for approval (10-600).
     """
     store, _courier = await _deps()
     return await pairings.set_pairing_policy(
@@ -652,6 +683,7 @@ async def set_pairing_policy(
         max_sats_per_request=max_sats_per_request,
         max_requests_per_hour=max_requests_per_hour,
         paused=paused,
+        approval_wait_seconds=approval_wait_seconds,
     )
 
 

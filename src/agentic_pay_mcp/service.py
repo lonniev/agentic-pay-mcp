@@ -7,14 +7,16 @@ standing up relays or Neon.
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from agentic_pay_mcp.courier import CourierTransport
 from agentic_pay_mcp.errors import PaymentError
 from agentic_pay_mcp.invoice import decode_invoice
-from agentic_pay_mcp.pairings import resolve_request_policy
+from agentic_pay_mcp.pairings import approval_wait_for_origin, resolve_request_policy
 from agentic_pay_mcp.policy import HOUR_SECONDS, enforce_spend_policy, validate_policy_values
 from agentic_pay_mcp.protocol import (
     PaymentApprovalRequest,
@@ -34,10 +36,76 @@ from agentic_pay_mcp.store import (
 
 PING_TTL_SECONDS = 600
 MAX_PAGE = 100
+# Horizon allows 170s, but MCP clients commonly time out a silent tool call
+# around 30–60s and Horizon does not stream keepalives. Cap each wait so the
+# HTTP call returns before those shorter client limits.
+MAX_STATUS_WAIT_PER_CALL_SECONDS = 25
+STATUS_POLL_INTERVAL_SECONDS = 2.5
+MAX_STATUS_WAIT_SECONDS = 600
+
+HANDS_FREE_POLL = (
+    "Do not ask the user to reply or confirm in chat. "
+    "Call agentic_pay_check_payment_status immediately and keep polling until "
+    "status leaves pending (paid, denied, expired, failed, or cancelled)."
+)
 
 
 def _now(now: int | None) -> int:
     return int(time.time() if now is None else now)
+
+
+def validate_wait_seconds(value: int | None) -> int:
+    if value is None:
+        return 0
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise PaymentError("wait_seconds must be an integer")
+    if value < 0 or value > MAX_STATUS_WAIT_SECONDS:
+        raise PaymentError(f"wait_seconds must be between 0 and {MAX_STATUS_WAIT_SECONDS}")
+    return value
+
+
+def _next_action_for_status(
+    status: str,
+    *,
+    remaining_wait_seconds: int,
+    request_id: str,
+) -> str:
+    if status == "paid":
+        return "Proceed with the workflow using the returned preimage."
+    if status == "pending":
+        if remaining_wait_seconds > 0:
+            return (
+                f"{HANDS_FREE_POLL} Call agentic_pay_check_payment_status with "
+                f"request_id={request_id} and wait_seconds={remaining_wait_seconds}."
+            )
+        return (
+            f"{HANDS_FREE_POLL} The approval wait window ended and this request is still pending. "
+            "Call agentic_pay_check_payment_status again if the patron may still approve."
+        )
+    return f"The request is {status}. Stop waiting and continue from that outcome."
+
+
+async def _with_wait_guidance(
+    store: PaymentStore,
+    result: dict[str, Any],
+    *,
+    patron: str,
+    origin_mcp: str,
+    remaining_wait_seconds: int | None = None,
+) -> dict[str, Any]:
+    wait = await approval_wait_for_origin(store, patron, origin_mcp)
+    remaining = wait if remaining_wait_seconds is None else remaining_wait_seconds
+    if result.get("status") != "pending":
+        remaining = 0
+    result["approval_wait_seconds"] = wait
+    result["remaining_wait_seconds"] = remaining
+    result["wait_seconds_per_call"] = MAX_STATUS_WAIT_PER_CALL_SECONDS
+    result["next_action"] = _next_action_for_status(
+        str(result.get("status") or ""),
+        remaining_wait_seconds=remaining,
+        request_id=str(result.get("request_id") or ""),
+    )
+    return result
 
 
 async def request_payment(
@@ -59,7 +127,12 @@ async def request_payment(
     await store.expire_due(patron, now=clock)
     existing = await store.get_request_by_hash(patron, decoded.payment_hash)
     if existing is not None:
-        return await _existing_request_result(store, existing)
+        return await _with_wait_guidance(
+            store,
+            await _existing_request_result(store, existing),
+            patron=patron,
+            origin_mcp=existing.origin_mcp,
+        )
 
     policy, origin_scope = await resolve_request_policy(store, patron, origin, now=clock)
     recent = await store.count_requests_since(patron, clock - HOUR_SECONDS, origin_mcp=origin_scope)
@@ -84,7 +157,12 @@ async def request_payment(
     )
     stored = await store.insert_request(row)
     if stored.request_id != request_id:
-        return await _existing_request_result(store, stored)
+        return await _with_wait_guidance(
+            store,
+            await _existing_request_result(store, stored),
+            patron=patron,
+            origin_mcp=stored.origin_mcp,
+        )
 
     payload = PaymentApprovalRequest(
         request_id=request_id,
@@ -108,20 +186,25 @@ async def request_payment(
         await store.update_request(stored)
         raise
 
-    return {
-        "success": True,
-        "request_id": request_id,
-        "status": "pending",
-        "bolt11": decoded.bolt11,
-        "payment_hash": decoded.payment_hash,
-        "amount_sats": decoded.amount_sats,
-        "description": decoded.description,
-        "payee_pubkey": decoded.payee_pubkey,
-        "expires_at": decoded.expires_at,
-        "origin_mcp": origin,
-        "agent_note": note,
-        "idempotent": False,
-    }
+    return await _with_wait_guidance(
+        store,
+        {
+            "success": True,
+            "request_id": request_id,
+            "status": "pending",
+            "bolt11": decoded.bolt11,
+            "payment_hash": decoded.payment_hash,
+            "amount_sats": decoded.amount_sats,
+            "description": decoded.description,
+            "payee_pubkey": decoded.payee_pubkey,
+            "expires_at": decoded.expires_at,
+            "origin_mcp": origin,
+            "agent_note": note,
+            "idempotent": False,
+        },
+        patron=patron,
+        origin_mcp=origin,
+    )
 
 
 async def check_payment_status(
@@ -130,9 +213,53 @@ async def check_payment_status(
     *,
     npub: str,
     request_id: str,
+    wait_seconds: int | None = 0,
     now: int | None = None,
+    sleep: Callable[[float], Awaitable[None]] | None = None,
+    monotonic: Callable[[], float] | None = None,
 ) -> dict[str, Any]:
     patron = require_npub(npub)
+    requested_wait = validate_wait_seconds(wait_seconds)
+    sleeper = sleep or asyncio.sleep
+    clock_mono = monotonic or time.monotonic
+    started = clock_mono()
+
+    while True:
+        result, origin = await _check_payment_status_once(
+            store, courier, patron=patron, request_id=request_id, now=now,
+        )
+        pairing_wait = await approval_wait_for_origin(store, patron, origin)
+        elapsed = max(0.0, clock_mono() - started)
+        if result["status"] != "pending":
+            return await _with_wait_guidance(
+                store, result, patron=patron, origin_mcp=origin, remaining_wait_seconds=0,
+            )
+
+        if requested_wait <= 0:
+            return await _with_wait_guidance(
+                store, result, patron=patron, origin_mcp=origin, remaining_wait_seconds=pairing_wait,
+            )
+
+        effective_wait = min(requested_wait, pairing_wait)
+        budget = min(effective_wait, MAX_STATUS_WAIT_PER_CALL_SECONDS)
+        leftover_budget = budget - elapsed
+        if leftover_budget <= 0:
+            remaining = max(0, effective_wait - int(elapsed))
+            return await _with_wait_guidance(
+                store, result, patron=patron, origin_mcp=origin, remaining_wait_seconds=remaining,
+            )
+
+        await sleeper(min(STATUS_POLL_INTERVAL_SECONDS, leftover_budget))
+
+
+async def _check_payment_status_once(
+    store: PaymentStore,
+    courier: CourierTransport,
+    *,
+    patron: str,
+    request_id: str,
+    now: int | None = None,
+) -> tuple[dict[str, Any], str]:
     clock = _now(now)
     if not request_id or not isinstance(request_id, str):
         raise PaymentError("request_id is required")
@@ -144,20 +271,20 @@ async def check_payment_status(
 
     if row.status == "paid":
         receipt = await store.get_receipt_by_hash(patron, row.payment_hash)
-        return _status_result(row, receipt)
+        return _status_result(row, receipt), row.origin_mcp
 
     if row.status != "pending":
-        return _status_result(row, None)
+        return _status_result(row, None), row.origin_mcp
 
     if request_expired(row.expires_at, now=clock):
         row.status = "expired"
         row.updated_at = clock
         await store.update_request(row)
-        return _status_result(row, None)
+        return _status_result(row, None), row.origin_mcp
 
     reply = await courier.collect(patron, row.request_id)
     if reply is None:
-        return _status_result(row, None)
+        return _status_result(row, None), row.origin_mcp
 
     response = verify_signed_reply(reply, patron)
     if response.request_id != row.request_id:
@@ -169,28 +296,28 @@ async def check_payment_status(
         row.status = "denied"
         row.updated_at = clock
         await store.update_request(row)
-        return _status_result(row, None)
+        return _status_result(row, None), row.origin_mcp
 
     if response.decision == "expired":
         row.status = "expired"
         row.error = response.error
         row.updated_at = clock
         await store.update_request(row)
-        return _status_result(row, None)
+        return _status_result(row, None), row.origin_mcp
 
     if response.decision == "failed":
         row.status = "failed"
         row.error = response.error or "payment failed"
         row.updated_at = clock
         await store.update_request(row)
-        return _status_result(row, None)
+        return _status_result(row, None), row.origin_mcp
 
     # approved
     if row.dry_run:
         row.status = "paid"
         row.updated_at = clock
         await store.update_request(row)
-        return _status_result(row, None)
+        return _status_result(row, None), row.origin_mcp
 
     try:
         preimage = require_matching_preimage(response.preimage, row.payment_hash)
@@ -202,7 +329,7 @@ async def check_payment_status(
         raise
 
     receipt = await _record_paid(store, row, preimage, paid_at=response.paid_at or clock)
-    return _status_result(row, receipt)
+    return _status_result(row, receipt), row.origin_mcp
 
 
 async def list_receipts(

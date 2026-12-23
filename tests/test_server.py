@@ -49,6 +49,18 @@ async def test_request_payment_schema_does_not_accept_an_amount_argument():
     assert "payment_hash" not in properties
 
 
+async def test_check_payment_status_accepts_wait_seconds():
+    tools = await server.mcp.list_tools()
+    tool = next(t for t in tools if t.name == "agentic_pay_check_payment_status")
+    schema = tool.parameters if hasattr(tool, "parameters") else tool.inputSchema
+    properties = schema.get("properties", schema)
+    assert "request_id" in properties
+    assert "wait_seconds" in properties
+    request = next(t for t in tools if t.name == "agentic_pay_request_payment")
+    description = request.description or ""
+    assert "Do not ask the user to reply or confirm in chat" in description
+
+
 async def test_standard_and_domain_tools_are_registered():
     from tollbooth import async_validate_operator_tools
 

@@ -165,10 +165,23 @@ by any other key is rejected.
 7. **Policy kill switch.** Each patron has a default `paused`,
    `max_sats_per_request`, and `max_requests_per_hour`. Each pairing of one
    Tollbooth DPYC MCP and one NWC entry has its own copy of those three
-   settings. A request whose `origin_mcp` matches a pairing uses that
-   pairing's policy and hourly count. A request with no matching pairing
-   keeps the patron-level policy. A paused policy cannot open a new spending
+   settings, plus `approval_wait_seconds` (default 120, range 10–600). A
+   request whose `origin_mcp` matches a pairing uses that pairing's policy
+   and hourly count. A request with no matching pairing keeps the
+   patron-level policy. A paused policy cannot open a new spending
    request. Caps are enforced on the server-decoded amount.
+
+8. **Hands-free approval wait.** After `agentic_pay_request_payment`, the
+   calling agent polls `agentic_pay_check_payment_status` and does not ask
+   the patron to reply in chat. The patron taps Approve on the Pricing
+   Studio Watch app. `wait_seconds` makes the broker poll Nostr relays about
+   every 2.5 seconds and return as soon as a signed reply arrives. Each call
+   waits at most 25 seconds so MCP clients and gateways do not time out.
+   Horizon's hosted request window is 170 seconds, which is longer than 120,
+   but many clients time out a silent tool call around 30–60 seconds and
+   Horizon does not stream keepalive bytes. The response carries
+   `remaining_wait_seconds` and `next_action` so the agent can call again
+   until the pairing window ends.
 
 ## Request status
 
@@ -186,7 +199,7 @@ by any other key is rejected.
 | Tool | Role |
 |---|---|
 | `agentic_pay_request_payment` | Decode, enforce policy and idempotency, persist, dispatch Courier. |
-| `agentic_pay_check_payment_status` | Collect and verify the signed response; return the preimage when paid. |
+| `agentic_pay_check_payment_status` | Collect and verify the signed response; optional `wait_seconds` polls until a reply or the per-call cap. Return the preimage when paid. |
 | `agentic_pay_list_receipts` | Paginated history (`total` + `rows`) for `TableShell`. |
 | `agentic_pay_list_pending_requests` | Active pending rows with `bolt11` for `InvoiceQr` / `payLink`. |
 | `agentic_pay_submit_manual_preimage` | Patron settles from the frontend after paying by QR. |
@@ -196,7 +209,7 @@ by any other key is rejected.
 | `agentic_pay_list_nwc_entries` | Paginated NWC IDs and names, plus a page of IDs removed on the frontend. |
 | `agentic_pay_rename_nwc_entry` / `agentic_pay_remove_nwc_entry` | Frontend rename and remove. There is no frontend create tool. |
 | `agentic_pay_list_pairings` / `agentic_pay_save_pairing` / `agentic_pay_remove_pairing` | Pair one Tollbooth DPYC MCP with one NWC entry. `save_pairing` resolves an npub, NIP-05 address, frontend URL, or MCP URL to the service name. |
-| `agentic_pay_set_pairing_policy` | Caps and pause for one pairing. |
+| `agentic_pay_set_pairing_policy` | Caps, pause, and approval wait for one pairing. |
 | `agentic_pay_test_watch_ping` | Non-spending `dry_run` Courier ping. |
 
 ## Persistence

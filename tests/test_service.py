@@ -24,6 +24,8 @@ async def test_request_payment_decodes_persists_and_dispatches(store, courier, p
     assert result["payment_hash"] == minted.payment_hash
     assert result["description"] == "orchard apples"
     assert result["idempotent"] is False
+    assert result["approval_wait_seconds"] == 120
+    assert "Do not ask the user to reply or confirm in chat" in result["next_action"]
     assert len(courier.sent) == 1
     _patron, payload = courier.sent[0]
     assert payload.dry_run is False
