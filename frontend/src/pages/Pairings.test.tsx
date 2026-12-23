@@ -85,11 +85,37 @@ describe("Pairings", () => {
     expect(screen.getAllByText("Agent wallet").length).toBeGreaterThan(0);
     expect(screen.getByText("NWC entry unavailable")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Default policy" })).toBeInTheDocument();
+    expect(screen.getByText("100,000 sats · 30 / hour · Live")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save default policy" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Default policy/ }));
     expect(screen.getByRole("button", { name: "Save default policy" })).toBeInTheDocument();
     const pair = screen.getByRole("button", { name: "Pair" });
     expect(pair.querySelector("svg")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save pairing" })).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText("npub, NIP-05, site URL, or MCP URL")).toBeInTheDocument();
+  });
+
+  it("keeps default policy collapsed until the summary row is opened", async () => {
+    vi.mocked(readNwcEntryChoices).mockResolvedValue([]);
+    vi.mocked(getPolicy).mockResolvedValue(policy());
+    vi.mocked(listPairings).mockResolvedValue({
+      success: true,
+      total: 0,
+      limit: 20,
+      offset: 0,
+      rows: [],
+    });
+    show();
+    expect(await screen.findByText("No pairings yet.")).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: /Default policy/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByLabelText("Max sats per request")).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("Max sats per request")).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Save default policy" })).not.toBeInTheDocument();
   });
 
   it("shows a quote scroller while pairings load", async () => {
@@ -172,6 +198,7 @@ describe("Pairings", () => {
         nwc_entry_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       }),
     );
+    fireEvent.click(screen.getByRole("button", { name: /Default policy/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save default policy" }));
     await waitFor(() => expect(setPolicy).toHaveBeenCalledWith(100000, 30, false));
   });

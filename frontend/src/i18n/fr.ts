@@ -202,6 +202,8 @@ const words: Translation = {
   "policy.paused": "Mettre en pause les approbations de paiement",
   "policy.pausedOn": "Les approbations sont en pause. Les nouvelles demandes de dépense sont refusées.",
   "policy.pausedOff": "Les approbations sont actives.",
+  "policy.live": "Actives",
+  "policy.defaultSummary": "{{sats}} sats · {{hour}} / heure · {{state}}",
   "policy.save": "Enregistrer la politique par défaut",
   "policy.savePairing": "Enregistrer la politique de l'appariement",
   "policy.saved": "Politique enregistrée.",

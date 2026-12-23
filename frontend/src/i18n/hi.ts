@@ -202,6 +202,8 @@ const words: Translation = {
   "policy.paused": "भुगतान स्वीकृति रोकें",
   "policy.pausedOn": "स्वीकृति रुकी हुई है। नए खर्च अनुरोध अस्वीकार होते हैं।",
   "policy.pausedOff": "स्वीकृति चालू है।",
+  "policy.live": "चालू",
+  "policy.defaultSummary": "{{sats}} sats · {{hour}} / घंटा · {{state}}",
   "policy.save": "डिफ़ॉल्ट नीति सहेजें",
   "policy.savePairing": "पेयरिंग नीति सहेजें",
   "policy.saved": "नीति सहेजी गई।",

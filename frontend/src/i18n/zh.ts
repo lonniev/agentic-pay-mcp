@@ -202,6 +202,8 @@ const words: Translation = {
   "policy.paused": "暂停付款批准",
   "policy.pausedOn": "批准已暂停。新的支出请求会被拒绝。",
   "policy.pausedOff": "批准处于开启状态。",
+  "policy.live": "开启",
+  "policy.defaultSummary": "{{sats}} sats · {{hour}} / 小时 · {{state}}",
   "policy.save": "保存默认策略",
   "policy.savePairing": "保存配对策略",
   "policy.saved": "策略已保存。",

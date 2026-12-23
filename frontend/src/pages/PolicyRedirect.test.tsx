@@ -50,6 +50,8 @@ describe("policy route", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Pairings" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Default policy" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Default policy/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Save default policy" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Policy" })).not.toBeInTheDocument();
   });
 });
