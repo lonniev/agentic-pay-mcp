@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatSats } from "@tollbooth-dpyc/web";
-import { InvoiceQr, RefreshButton, tourTarget, useTour } from "@tollbooth-dpyc/web/react";
+import { InvoiceQr, QuoteScroller, RefreshButton, tourTarget, useTour } from "@tollbooth-dpyc/web/react";
 import {
   cancelRequest,
   checkPaymentStatus,
@@ -9,8 +9,18 @@ import {
   type PaymentRequestRow,
 } from "../lib/mcp.ts";
 import { invoicePayLink } from "../lib/invoice.ts";
+import { shuffledPendingQuotes } from "../lib/quotes.ts";
 import { formatCountdown, isPreimageHex, remainingSeconds } from "../lib/time.ts";
 import { useT } from "../i18n/index.ts";
+
+const QUOTE_CLASS = {
+  root: "card px-4 py-5 text-center",
+  heading: "text-xs uppercase leading-snug tracking-[0.12em] text-[var(--tb-muted)] sm:tracking-[0.16em]",
+  figure: "mx-auto flex min-h-[6.5rem] max-w-xl flex-col justify-center gap-2",
+  text: "text-[15px] italic leading-relaxed",
+  mark: "text-[var(--tb-accent)]",
+  author: "text-[11px] uppercase tracking-[0.18em] text-[var(--tb-muted)]",
+};
 
 export default function Pending() {
   useTour("pending");
@@ -65,7 +75,15 @@ export default function Pending() {
         <RefreshButton onRefresh={load} label={t("pending.refresh")} classNames={{ root: "chip" }} />
       </div>
       {error && <p className="text-sm text-[var(--tb-err-ink)]" role="alert">{error}</p>}
-      {!ready && !error && <p className="muted text-sm">{t("app.loading")}</p>}
+      {!ready && !error && (
+        <QuoteScroller
+          quotes={shuffledPendingQuotes(t)}
+          heading={t("pending.loading")}
+          spinner
+          intervalMs={7000}
+          classNames={QUOTE_CLASS}
+        />
+      )}
       {ready && !rows.length && !error && <p className="muted text-sm">{t("pending.empty")}</p>}
       <div className="grid gap-4" {...tourTarget("pending.list")}>
         {rows.map((row) => (

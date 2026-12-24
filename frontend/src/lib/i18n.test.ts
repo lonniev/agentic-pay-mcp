@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LANGUAGES, localeProblems, setLanguage, translate } from "@tollbooth-dpyc/web";
 import english from "../i18n/en.ts";
 import { registerAgenticPay, WORDS } from "../i18n/index.ts";
-import { PAIRING_QUOTE_COUNT, QUOTE_COUNT } from "./quotes.ts";
+import { PAIRING_QUOTE_COUNT, PENDING_QUOTE_COUNT, QUOTE_COUNT } from "./quotes.ts";
 
 describe("i18n parity", () => {
   for (const { code } of LANGUAGES.filter((l) => l.code !== "en")) {
@@ -40,5 +40,27 @@ describe("i18n parity", () => {
       expect(english[`pairingQuotes.${i}.text` as keyof typeof english]).toBeTruthy();
       expect(english[`pairingQuotes.${i}.author` as keyof typeof english]).toBe("Austrian proverb");
     }
+  });
+
+  it("pending quotes are attributed lines covering the five loading themes", () => {
+    const authors = new Set<string>();
+    for (let i = 0; i < PENDING_QUOTE_COUNT; i++) {
+      const text = english[`pendingQuotes.${i}.text` as keyof typeof english];
+      const author = english[`pendingQuotes.${i}.author` as keyof typeof english];
+      expect(text).toBeTruthy();
+      expect(author).toBeTruthy();
+      expect(author).not.toBe("Austrian proverb");
+      authors.add(author);
+    }
+    expect(authors.has("Ludwig von Mises")).toBe(true);
+    expect(authors.has("Murray Rothbard")).toBe(true);
+    expect(authors.has("Henry Hazlitt")).toBe(true);
+    expect(authors.has("Cicero")).toBe(true);
+    expect(authors.has("Confucius")).toBe(true);
+    expect(authors.has("G. K. Chesterton")).toBe(true);
+    expect(authors.has("Benjamin Franklin")).toBe(true);
+    expect(authors.has("Aristotle")).toBe(true);
+    expect(authors.has("Thomas Aquinas")).toBe(true);
+    expect(authors.has("F. A. Hayek")).toBe(true);
   });
 });
