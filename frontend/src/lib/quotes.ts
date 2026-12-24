@@ -5,6 +5,7 @@ import { tr, type MessageKey, type Translate } from "../i18n/index.ts";
 
 export const QUOTE_COUNT = 12;
 export const PAIRING_QUOTE_COUNT = 8;
+export const PENDING_QUOTE_COUNT = 12;
 
 export const QUOTES_SOURCE =
   "https://raw.githubusercontent.com/lonniev/dpyc-community/main/quotes.json";
@@ -35,4 +36,16 @@ export function pairingQuotes(t: Translate = tr): Quote[] {
 
 export function shuffledPairingQuotes(t: Translate = tr): Quote[] {
   return shuffle(pairingQuotes(t));
+}
+
+/** Attributed lines on praxeology, trust, responsibility, thrift and governance. */
+export function pendingQuotes(t: Translate = tr): Quote[] {
+  return Array.from({ length: PENDING_QUOTE_COUNT }, (_, i) => ({
+    text: t(`pendingQuotes.${i}.text` as MessageKey),
+    author: t(`pendingQuotes.${i}.author` as MessageKey),
+  }));
+}
+
+export function shuffledPendingQuotes(t: Translate = tr): Quote[] {
+  return shuffle(pendingQuotes(t));
 }
