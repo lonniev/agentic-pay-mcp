@@ -103,6 +103,12 @@ body {
     background: var(--tb-surface);
     color: var(--tb-ink);
   }
+  .field-label {
+    display: inline-flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+  }
   .page {
     width: 100%;
     max-width: 72rem;
