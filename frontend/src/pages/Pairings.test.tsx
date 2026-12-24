@@ -111,9 +111,14 @@ describe("Pairings", () => {
     expect(screen.getAllByText("≤ 50 sats/req · 2/hr · 45s").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Paused").length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Wait (s)")).toHaveValue(120);
+    expect(screen.getByLabelText("Tollbooth DPYC MCP")).toBeInTheDocument();
+    expect(screen.getByLabelText("NWC connection")).toBeInTheDocument();
     expect(
-      screen.getByText("How long you want to give yourself to respond. Separate from the Lightning invoice expiry."),
-    ).toBeInTheDocument();
+      screen.queryByText("Time in seconds to allow you to notice and respond. This is not the invoice expiration duration."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("An npub, a NIP-05 address, a frontend URL, or an MCP URL.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More info about Wait (s)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More info about Tollbooth DPYC MCP" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Default policy" })).toBeInTheDocument();
     expect(screen.getByText("≤ 100,000 sats/req · 30/hr · 120s")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Receipts" })[0]).toHaveAttribute(
@@ -275,6 +280,53 @@ describe("Pairings", () => {
     fireEvent.change(waitFields[waitFields.length - 1], { target: { value: "90" } });
     fireEvent.click(screen.getByRole("button", { name: "Save pairing policy" }));
     await waitFor(() => expect(setPairingPolicy).toHaveBeenCalledWith("p1", 100, 5, false, 90));
+  });
+
+  it("opens field InfoTips beside the Pairings labels and keeps the helper copy off the form footer", async () => {
+    vi.mocked(readNwcEntryChoices).mockResolvedValue([
+      { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Agent wallet", updated_at: 1 },
+    ]);
+    vi.mocked(getPolicy).mockResolvedValue(policy());
+    vi.mocked(listPairings).mockResolvedValue({
+      success: true,
+      total: 1,
+      limit: 20,
+      offset: 0,
+      rows: [first],
+    });
+    show();
+    expect(await screen.findByRole("heading", { name: "Pairings" })).toBeInTheDocument();
+    const form = document.getElementById("pair-form");
+    expect(form).toBeTruthy();
+    expect(form?.querySelectorAll("p.text-xs")).toHaveLength(0);
+    const waitTip = screen.getByRole("button", { name: "More info about Wait (s)" });
+    const originTip = screen.getByRole("button", { name: "More info about Tollbooth DPYC MCP" });
+    expect(waitTip).toHaveAttribute("type", "button");
+    expect(originTip).toHaveAttribute("type", "button");
+    expect(waitTip.closest(".field-label")).toBeTruthy();
+    expect(originTip.closest(".field-label")).toBeTruthy();
+    fireEvent.click(waitTip);
+    expect(
+      await screen.findByRole("tooltip", {
+        name: "Time in seconds to allow you to notice and respond. This is not the invoice expiration duration.",
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(waitTip);
+    fireEvent.click(originTip);
+    expect(
+      await screen.findByRole("tooltip", { name: "An npub, a NIP-05 address, a frontend URL, or an MCP URL." }),
+    ).toBeInTheDocument();
+    fireEvent.click(originTip);
+    await openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const editWaitTips = screen.getAllByRole("button", { name: "More info about Wait (s)" });
+    expect(editWaitTips.length).toBeGreaterThan(1);
+    fireEvent.click(editWaitTips[editWaitTips.length - 1]);
+    expect(
+      await screen.findByRole("tooltip", {
+        name: "Time in seconds to allow you to notice and respond. This is not the invoice expiration duration.",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("asks before removing a pairing", async () => {

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { formatDateTime } from "@tollbooth-dpyc/web";
 import { ChevronDown, Link2, Share2, Wallet } from "lucide-react";
-import { PageControls, QuoteScroller, RefreshButton, tourTarget, useTimezone, useTour } from "@tollbooth-dpyc/web/react";
+import { InfoTip, PageControls, QuoteScroller, RefreshButton, tourTarget, useTimezone, useTour } from "@tollbooth-dpyc/web/react";
 import { PauseSwitch } from "../components/PauseSwitch.tsx";
 import { SatsPresetNumber, WaitPresetNumber } from "../components/PresetNumber.tsx";
 import { RowMenu } from "../components/RowMenu.tsx";
@@ -55,6 +55,8 @@ export default function Pairings() {
   const [editing, setEditing] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<PairingRow | null>(null);
   const [defaultOpen, setDefaultOpen] = useState(() => location.hash === DEFAULT_POLICY_HASH);
+  const originId = useId();
+  const nwcId = useId();
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -219,9 +221,13 @@ export default function Pairings() {
         }}
       >
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] sm:items-end">
-          <label className="grid gap-1 text-sm">
-            {t("pairings.origin")}
+          <div className="grid gap-1 text-sm">
+            <span className="field-label">
+              <label htmlFor={originId}>{t("pairings.origin")}</label>
+              <InfoTip text={t("pairings.originHint")} label={t("pairings.infoAbout", { field: t("pairings.origin") })} />
+            </span>
             <input
+              id={originId}
               className="field"
               value={origin}
               onChange={(e) => setOrigin(e.target.value)}
@@ -229,17 +235,17 @@ export default function Pairings() {
               autoComplete="off"
               spellCheck={false}
             />
-          </label>
-          <label className="grid gap-1 text-sm">
-            {t("pairings.nwc")}
-            <select className="field" value={entryId} onChange={(e) => setEntryId(e.target.value)}>
+          </div>
+          <div className="grid gap-1 text-sm">
+            <label htmlFor={nwcId}>{t("pairings.nwc")}</label>
+            <select id={nwcId} className="field" value={entryId} onChange={(e) => setEntryId(e.target.value)}>
               {entries.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.name}
                 </option>
               ))}
             </select>
-          </label>
+          </div>
           <button
             type="submit"
             className="chip chip-accent"
@@ -249,9 +255,13 @@ export default function Pairings() {
             {t("pairings.save")}
           </button>
         </div>
-        <WaitPresetNumber label={t("pairings.wait")} value={waitSeconds} onChange={setWaitSeconds} />
-        <p className="text-xs text-[var(--tb-muted)]">{t("pairings.waitHint")}</p>
-        <p className="text-xs text-[var(--tb-muted)]">{t("pairings.originHint")}</p>
+        <WaitPresetNumber
+          label={t("pairings.wait")}
+          tip={t("pairings.waitHint")}
+          tipLabel={t("pairings.infoAbout", { field: t("pairings.wait") })}
+          value={waitSeconds}
+          onChange={setWaitSeconds}
+        />
       </form>
       {error && <p className="text-sm text-[var(--tb-err-ink)]">{error}</p>}
       {saved && <p className="text-sm text-[var(--tb-ok)]">{saved}</p>}
@@ -394,6 +404,8 @@ export default function Pairings() {
           </label>
           <WaitPresetNumber
             label={t("pairings.wait")}
+            tip={t("pairings.waitHint")}
+            tipLabel={t("pairings.infoAbout", { field: t("pairings.wait") })}
             value={editingRow.approval_wait_seconds ?? DEFAULT_WAIT}
             onChange={(approval_wait_seconds) => patch(editingRow.pairing_id, { approval_wait_seconds })}
           />
