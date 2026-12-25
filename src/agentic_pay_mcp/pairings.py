@@ -96,6 +96,7 @@ async def _decorate(
     item = pairing.to_dict()
     item["nwc_name"] = entry.name if entry is not None else ""
     item["nwc_available"] = entry is not None
+    item["lud16"] = entry.lud16 if entry is not None else None
     used = last_used if last_used is not None else await store.last_used_by_origin(pairing.patron_npub)
     item["last_used"] = used.get(pairing.origin_mcp)
     return item

@@ -125,7 +125,7 @@ async def test_connection_strings_are_rejected(store, patron):
     )
     with pytest.raises(PaymentError, match="connection secret"):
         await nwc.rename_nwc_entry(store, npub=npub, entry_id=ENTRY_A, name=NWC_URI)
-    with pytest.raises(PaymentError, match="only id and name"):
+    with pytest.raises(PaymentError, match="only id, name, and lud16"):
         await nwc.sync_nwc_entries(
             store,
             npub=npub,

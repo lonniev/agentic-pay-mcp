@@ -166,6 +166,8 @@ export interface NwcEntryRow {
   name: string;
   updated_at: number;
   last_used?: number | null;
+  /** The wallet's Lightning address (NIP-57 lud16) for receiving zaps, or null. */
+  lud16?: string | null;
 }
 
 export interface ListNwcResult {
@@ -187,6 +189,7 @@ export interface PairingRow {
   nwc_entry_id: string;
   nwc_name: string;
   nwc_available: boolean;
+  lud16?: string | null;
   max_sats_per_request: number;
   max_requests_per_hour: number;
   paused: boolean;
@@ -229,6 +232,16 @@ export async function renameNwcEntry(entryId: string, name: string): Promise<Nwc
   return refuse(
     await callTool<NwcEntryRow & { success: boolean }>("rename_nwc_entry", { entry_id: entryId, name }),
     "rename_nwc_entry",
+  );
+}
+
+export async function setNwcLud16(
+  entryId: string,
+  lud16: string,
+): Promise<NwcEntryRow & { success: boolean }> {
+  return refuse(
+    await callTool<NwcEntryRow & { success: boolean }>("set_nwc_lud16", { entry_id: entryId, lud16 }),
+    "set_nwc_lud16",
   );
 }
 
