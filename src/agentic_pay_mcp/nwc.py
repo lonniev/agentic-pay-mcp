@@ -1,10 +1,18 @@
-"""Patron NWC connection IDs and names. Connection secrets are never stored."""
+"""Patron NWC connection IDs and names. Connection secrets are never stored.
+
+Each connection may also carry the wallet's Lightning address (``lud16``), the
+public NIP-57 address readers use to zap. It is not a secret: Pricing Studio may
+send it with a sync (read from the NWC URI's optional ``lud16=`` parameter, or
+the URI itself, whose secret is dropped here), and the patron may set, change,
+or clear it on the Agentic Pay frontend.
+"""
 
 from __future__ import annotations
 
 import re
 import time
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from agentic_pay_mcp.errors import PaymentError
 from agentic_pay_mcp.store import NwcEntry, PaymentStore, require_npub
@@ -12,6 +20,15 @@ from agentic_pay_mcp.store import NwcEntry, PaymentStore, require_npub
 MAX_PAGE = 100
 MAX_ENTRIES = 50
 MAX_NAME = 80
+MAX_LUD16 = 320
+
+# A Lightning address is ``user@domain`` (LUD-16). The local part allows the
+# characters LNURL servers accept; the domain needs at least one dot.
+_LUD16 = re.compile(
+    r"^[a-z0-9._+-]{1,64}@(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,63}$"
+)
+_NWC_SCHEME = re.compile(r"^nostr\+?walletconnect://", re.IGNORECASE)
 
 _UUID = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -50,25 +67,60 @@ def require_entry_name(name: str) -> str:
     return text
 
 
-def parse_sync_entries(entries: Any) -> list[tuple[str, str]]:
+def normalize_lud16(value: Any) -> str | None:
+    """A Lightning address, trimmed and lowercased; blank or None means none.
+
+    Accepts a leading ``lightning:`` and, when a client forwards the whole NWC
+    connection URI instead, reads its ``lud16=`` parameter and drops the rest
+    (the secret is never kept). Raises ``PaymentError`` on a malformed value.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise PaymentError("lud16 must be a Lightning address like you@getalby.com")
+    text = value.strip()
+    if _NWC_SCHEME.match(text):
+        found = parse_qs(urlsplit(text).query).get("lud16") or [""]
+        text = found[0].strip()
+    if text.lower().startswith("lightning:"):
+        text = text[len("lightning:") :].strip()
+    if not text:
+        return None
+    text = text.lower()
+    if len(text) > MAX_LUD16 or not _LUD16.match(text):
+        raise PaymentError("lud16 must be a Lightning address like you@getalby.com")
+    return text
+
+
+def _harvested_lud16(value: Any) -> str | None:
+    """A lud16 sent by a sync upload; a malformed one is ignored, not fatal."""
+    try:
+        return normalize_lud16(value)
+    except PaymentError:
+        return None
+
+
+def parse_sync_entries(entries: Any) -> list[tuple[str, str, str | None, bool]]:
     if not isinstance(entries, list):
         raise PaymentError("entries must be a list of id and name objects")
     if len(entries) > MAX_ENTRIES:
         raise PaymentError(f"entries must contain at most {MAX_ENTRIES} items")
-    parsed: list[tuple[str, str]] = []
+    parsed: list[tuple[str, str, str | None, bool]] = []
     seen: set[str] = set()
     for index, item in enumerate(entries):
         if not isinstance(item, dict):
             raise PaymentError(f"entries[{index}] must be an object with id and name")
-        extra = set(item) - {"id", "name"}
+        extra = set(item) - {"id", "name", "lud16"}
         if extra:
-            raise PaymentError("entries may contain only id and name")
+            raise PaymentError("entries may contain only id, name, and lud16")
         entry_id = require_entry_id(str(item.get("id") or ""))
         name = require_entry_name(str(item.get("name") or ""))
         if entry_id in seen:
             raise PaymentError("entries must not repeat an id")
         seen.add(entry_id)
-        parsed.append((entry_id, name))
+        # Only a usable address counts as sent; absent, blank, or malformed keeps the stored one.
+        harvested = _harvested_lud16(item.get("lud16")) if "lud16" in item else None
+        parsed.append((entry_id, name, harvested, harvested is not None))
     return parsed
 
 
@@ -101,17 +153,19 @@ async def sync_nwc_entries(
     patron = require_npub(npub)
     clock = _now(now)
     parsed = parse_sync_entries(entries)
-    uploaded_ids = {entry_id for entry_id, _name in parsed}
+    uploaded_ids = {entry_id for entry_id, _name, _lud16, _sent in parsed}
     removed = await store.list_nwc_removed(patron)
     for entry_id in removed:
         if entry_id not in uploaded_ids:
             await store.clear_nwc_removed(patron, entry_id)
     still_removed = set(await store.list_nwc_removed(patron))
-    kept = [
-        NwcEntry(patron_npub=patron, entry_id=entry_id, name=name, updated_at=clock)
-        for entry_id, name in parsed
-        if entry_id not in still_removed
-    ]
+    kept = []
+    for entry_id, name, harvested, sent in parsed:
+        if entry_id in still_removed:
+            continue
+        previous = await store.get_nwc_entry(patron, entry_id)
+        lud16 = harvested if sent else (previous.lud16 if previous is not None else None)
+        kept.append(NwcEntry(patron_npub=patron, entry_id=entry_id, name=name, updated_at=clock, lud16=lud16))
     await store.replace_nwc_entries(patron, kept)
     return await list_nwc_entries(
         store,
@@ -195,7 +249,41 @@ async def rename_nwc_entry(
     if existing is None:
         raise PaymentError("unknown NWC connection")
     stored = await store.upsert_nwc_entry(
-        NwcEntry(patron_npub=patron, entry_id=wanted, name=new_name, updated_at=clock)
+        NwcEntry(
+            patron_npub=patron,
+            entry_id=wanted,
+            name=new_name,
+            updated_at=clock,
+            lud16=existing.lud16,
+        )
+    )
+    return {"success": True, **stored.to_dict()}
+
+
+async def set_nwc_lud16(
+    store: PaymentStore,
+    *,
+    npub: str,
+    entry_id: str,
+    lud16: Any,
+    now: int | None = None,
+) -> dict[str, Any]:
+    """Set, change, or clear (blank) the Lightning address of one saved NWC connection."""
+    patron = require_npub(npub)
+    clock = _now(now)
+    wanted = require_entry_id(entry_id)
+    address = normalize_lud16(lud16)
+    existing = await store.get_nwc_entry(patron, wanted)
+    if existing is None:
+        raise PaymentError("unknown NWC connection")
+    stored = await store.upsert_nwc_entry(
+        NwcEntry(
+            patron_npub=patron,
+            entry_id=wanted,
+            name=existing.name,
+            updated_at=clock,
+            lud16=address,
+        )
     )
     return {"success": True, **stored.to_dict()}
 

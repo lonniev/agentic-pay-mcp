@@ -107,6 +107,7 @@ LIST_PAIRINGS_UUID = "08fede32-7e54-4cce-8a72-bf4651a3a4a4"
 SAVE_PAIRING_UUID = "e9411a03-85d0-4bac-8a03-f3a735c87952"
 REMOVE_PAIRING_UUID = "48ef95a0-7484-40be-9ffa-7010c7342a92"
 SET_PAIRING_POLICY_UUID = "0c4e2bf5-2c21-46f6-a9c1-5bdd450b1d02"
+SET_NWC_LUD16_UUID = "4309f415-0b7f-4706-b06a-fe9f8004e232"
 
 _DOMAIN_TOOLS = [
     ToolIdentity(
@@ -196,6 +197,17 @@ _DOMAIN_TOOLS = [
         title="List NWC connections",
         behavior=READS,
         intent="Paginated NWC connection IDs and names, plus IDs removed on the frontend",
+    ),
+    ToolIdentity(
+        tool_id=SET_NWC_LUD16_UUID,
+        capability="set_nwc_lud16",
+        category="free",
+        title="Set NWC Lightning address",
+        behavior=WRITES,
+        intent=(
+            "Set, change, or clear the Lightning address (lud16) that receives zaps "
+            "for one saved NWC connection"
+        ),
     ),
     ToolIdentity(
         tool_id=RENAME_NWC_ENTRY_UUID,
@@ -536,7 +548,10 @@ async def sync_nwc_entries(
 
     Pricing Studio on iPhone or iPad calls this after an add, rename,
     replacement, or removal. Each item is ``{"id": UUID, "name": ...}``.
-    Connection secrets (``nostr+walletconnect://`` URIs) are refused. IDs
+    Connection secrets (``nostr+walletconnect://`` URIs) are refused. An item
+    may also carry ``lud16``, the wallet's Lightning address (or the NWC URI
+    itself, from which only ``lud16=`` is kept); an item without a usable
+    ``lud16`` keeps the address already stored. IDs
     removed on the Agentic Pay frontend stay removed until an upload omits
     them. The response is the same paginated list contract as
     ``agentic_pay_list_nwc_entries``.
@@ -575,7 +590,8 @@ async def list_nwc_entries(
     Agentic Pay frontend, plus ``removed_total``. Pricing Studio on iPhone
     or iPad pages through that collection to delete those connections from
     the iOS Keychain. Each row may include ``last_used``, the unix time of
-    the latest payment request that used a pairing of that NWC connection.
+    the latest payment request that used a pairing of that NWC connection,
+    and ``lud16``, the connection's Lightning address for receiving zaps (or null).
 
     Args:
         limit: Page size for saved entries (1-100, default 20).
@@ -627,6 +643,28 @@ async def remove_nwc_entry(
     """
     store, _courier = await _deps()
     return await nwc.remove_nwc_entry(store, npub=npub, entry_id=entry_id)
+
+
+@tool
+@runtime.paid_tool(SET_NWC_LUD16_UUID)
+async def set_nwc_lud16(
+    entry_id: str,
+    lud16: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Set, change, or clear the Lightning address (``lud16``) of one saved NWC connection.
+
+    The Lightning address is the public NIP-57 address Nostr clients read from a
+    profile to send zaps, e.g. ``you@getalby.com``. It is not a wallet secret.
+    Pass "" to clear it. A full ``nostr+walletconnect://`` URI is also accepted:
+    only its ``lud16=`` parameter is kept and the secret is discarded.
+
+    Args:
+        entry_id: UUID of the NWC connection saved by Pricing Studio on iPhone or iPad.
+        lud16: Lightning address like you@getalby.com. Empty clears it.
+    """
+    store, _courier = await _deps()
+    return await nwc.set_nwc_lud16(store, npub=npub, entry_id=entry_id, lud16=lud16)
 
 
 @tool

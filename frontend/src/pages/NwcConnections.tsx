@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatDateTime } from "@tollbooth-dpyc/web";
-import { PageControls, RefreshButton, tourTarget, useTimezone, useTour } from "@tollbooth-dpyc/web/react";
+import { InfoTip, PageControls, RefreshButton, tourTarget, useTimezone, useTour } from "@tollbooth-dpyc/web/react";
 import { RowMenu } from "../components/RowMenu.tsx";
-import { listNwcEntries, removeNwcEntry, renameNwcEntry, type NwcEntryRow } from "../lib/mcp.ts";
+import {
+  listNwcEntries,
+  removeNwcEntry,
+  renameNwcEntry,
+  setNwcLud16,
+  type NwcEntryRow,
+} from "../lib/mcp.ts";
 import { unixToIso } from "../lib/time.ts";
 import { useT } from "../i18n/index.ts";
 
@@ -20,6 +26,8 @@ export default function NwcConnections() {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [pendingRemove, setPendingRemove] = useState<NwcEntryRow | null>(null);
+  const [editingLud16, setEditingLud16] = useState<string | null>(null);
+  const [lud16Draft, setLud16Draft] = useState("");
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -49,6 +57,20 @@ export default function NwcConnections() {
     try {
       await renameNwcEntry(entry.id, draft);
       setEditing(null);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveLud16(entry: NwcEntryRow) {
+    setBusy(true);
+    setError("");
+    try {
+      await setNwcLud16(entry.id, lud16Draft.trim());
+      setEditingLud16(null);
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -111,6 +133,33 @@ export default function NwcConnections() {
                     <div className="font-medium">{row.name}</div>
                   )}
                   <div className="mt-1 font-mono text-xs text-[var(--tb-muted)]">{row.id}</div>
+                  {editingLud16 === row.id ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs text-[var(--tb-muted)]">
+                        {t("nwc.lud16")}
+                        <InfoTip text={t("nwc.lud16Hint")} label={t("nwc.lud16HintLabel")} />
+                      </span>
+                      <input
+                        className="field min-w-0 flex-1 font-mono text-sm"
+                        value={lud16Draft}
+                        onChange={(e) => setLud16Draft(e.target.value)}
+                        placeholder="you@getalby.com"
+                        aria-label={t("nwc.lud16Label")}
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                    </div>
+                  ) : (
+                    <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+                      <span className="text-[var(--tb-muted)]">{t("nwc.lud16")}:</span>
+                      {row.lud16 ? (
+                        <span className="font-mono">⚡ {row.lud16}</span>
+                      ) : (
+                        <span className="text-[var(--tb-muted)]">{t("nwc.lud16None")}</span>
+                      )}
+                      <InfoTip text={t("nwc.lud16Hint")} label={t("nwc.lud16HintLabel")} />
+                    </div>
+                  )}
                   <div className="mt-1 text-xs text-[var(--tb-muted)]">
                     {t("pairings.lastUsed")}: {lastUsedLabel(row.last_used)}
                   </div>
@@ -125,6 +174,15 @@ export default function NwcConnections() {
                         {t("nwc.cancel")}
                       </button>
                     </>
+                  ) : editingLud16 === row.id ? (
+                    <>
+                      <button type="button" className="chip chip-accent" disabled={busy} onClick={() => void saveLud16(row)}>
+                        {t("nwc.save")}
+                      </button>
+                      <button type="button" className="chip" disabled={busy} onClick={() => setEditingLud16(null)}>
+                        {t("nwc.cancel")}
+                      </button>
+                    </>
                   ) : (
                     <RowMenu
                       label={t("nwc.more")}
@@ -132,8 +190,17 @@ export default function NwcConnections() {
                         {
                           label: t("nwc.rename"),
                           onSelect: () => {
+                            setEditingLud16(null);
                             setEditing(row.id);
                             setDraft(row.name);
+                          },
+                        },
+                        {
+                          label: t("nwc.lud16Edit"),
+                          onSelect: () => {
+                            setEditing(null);
+                            setEditingLud16(row.id);
+                            setLud16Draft(row.lud16 ?? "");
                           },
                         },
                         { label: t("nwc.remove"), onSelect: () => setPendingRemove(row), danger: true },

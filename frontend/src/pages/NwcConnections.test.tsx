@@ -9,13 +9,15 @@ vi.mock("../lib/mcp.ts", () => ({
   listNwcEntries: vi.fn(),
   renameNwcEntry: vi.fn(),
   removeNwcEntry: vi.fn(),
+  setNwcLud16: vi.fn(),
 }));
 
-import { listNwcEntries, removeNwcEntry, renameNwcEntry } from "../lib/mcp.ts";
+import { listNwcEntries, removeNwcEntry, renameNwcEntry, setNwcLud16 } from "../lib/mcp.ts";
 
 const listed = vi.mocked(listNwcEntries);
 const renamed = vi.mocked(renameNwcEntry);
 const removed = vi.mocked(removeNwcEntry);
+const lud16Set = vi.mocked(setNwcLud16);
 
 await registerAgenticPay();
 
@@ -72,6 +74,30 @@ describe("NWC Connections", () => {
     listed.mockResolvedValue(page([], 0, 0));
     fireEvent.click(screen.getByRole("button", { name: "Remove connection" }));
     await waitFor(() => expect(removed).toHaveBeenCalledWith(row.id));
+  });
+
+  it("shows the Lightning address and lets the patron set or clear it", async () => {
+    listed.mockResolvedValue(page([{ ...row, lud16: "me@coinos.io" }, later], 2, 0));
+    lud16Set.mockResolvedValue({ success: true, ...row, lud16: "you@getalby.com" });
+    show();
+    expect(await screen.findByText(/me@coinos.io/)).toBeInTheDocument();
+    expect(screen.getByText("Not set")).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "NWC connection actions" })[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Lightning address" }));
+    const field = screen.getByLabelText("Lightning address for receiving zaps");
+    expect(field).toHaveValue("me@coinos.io");
+    fireEvent.change(field, { target: { value: " you@getalby.com " } });
+    listed.mockResolvedValue(page([{ ...row, lud16: "you@getalby.com" }, later], 2, 0));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(lud16Set).toHaveBeenCalledWith(row.id, "you@getalby.com"));
+    expect(await screen.findByText(/you@getalby.com/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "NWC connection actions" })[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Lightning address" }));
+    fireEvent.change(screen.getByLabelText("Lightning address for receiving zaps"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(lud16Set).toHaveBeenLastCalledWith(row.id, ""));
   });
 
   it("shows an empty state that points to Pricing Studio on iPhone or iPad", async () => {

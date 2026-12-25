@@ -114,12 +114,15 @@ class NwcEntry:
     entry_id: str
     name: str
     updated_at: int
+    # The wallet's Lightning address (NIP-57 ``lud16``) for receiving zaps, or None.
+    lud16: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.entry_id,
             "name": self.name,
             "updated_at": self.updated_at,
+            "lud16": self.lud16,
         }
 
 
@@ -244,6 +247,7 @@ _DDL = [
         entry_id TEXT NOT NULL,
         name TEXT NOT NULL,
         updated_at INTEGER NOT NULL,
+        lud16 TEXT,
         PRIMARY KEY (patron_npub, entry_id)
     )""",
     f"""CREATE TABLE IF NOT EXISTS {NWC_REMOVED} (
@@ -362,6 +366,7 @@ def _row_to_nwc(row: dict[str, Any]) -> NwcEntry:
         entry_id=str(row["entry_id"]),
         name=str(row["name"]),
         updated_at=int(row["updated_at"]),
+        lud16=(str(row["lud16"]) if row.get("lud16") else None),
     )
 
 
@@ -613,6 +618,7 @@ class SqliteStore:
             for stmt in _DDL:
                 self._conn.execute(stmt)
             self._migrate_pairing_wait_sqlite()
+            self._migrate_nwc_lud16_sqlite()
             self._conn.commit()
         self._schema_done = True
 
@@ -624,6 +630,11 @@ class SqliteStore:
                 f"ALTER TABLE {PAIRINGS} ADD COLUMN approval_wait_seconds "
                 f"INTEGER NOT NULL DEFAULT {DEFAULT_APPROVAL_WAIT_SECONDS}"
             )
+
+    def _migrate_nwc_lud16_sqlite(self) -> None:
+        rows = [dict(r) for r in self._conn.execute(f"PRAGMA table_info({NWC_ENTRIES})").fetchall()]
+        if "lud16" not in {str(row["name"]) for row in rows}:
+            self._conn.execute(f"ALTER TABLE {NWC_ENTRIES} ADD COLUMN lud16 TEXT")
 
     def _execute(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
         with self._lock:
@@ -839,7 +850,7 @@ class SqliteStore:
     async def get_nwc_entry(self, patron_npub: str, entry_id: str) -> NwcEntry | None:
         await self.ensure_schema()
         rows = self._execute(
-            f"SELECT patron_npub, entry_id, name, updated_at FROM {NWC_ENTRIES} WHERE patron_npub = ? AND entry_id = ?",
+            f"SELECT patron_npub, entry_id, name, updated_at, lud16 FROM {NWC_ENTRIES} WHERE patron_npub = ? AND entry_id = ?",
             (patron_npub, entry_id),
         )
         return _row_to_nwc(rows[0]) if rows else None
@@ -847,11 +858,12 @@ class SqliteStore:
     async def upsert_nwc_entry(self, row: NwcEntry) -> NwcEntry:
         await self.ensure_schema()
         self._execute(
-            f"""INSERT INTO {NWC_ENTRIES} (patron_npub, entry_id, name, updated_at)
-                VALUES (?, ?, ?, ?)
+            f"""INSERT INTO {NWC_ENTRIES} (patron_npub, entry_id, name, updated_at, lud16)
+                VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (patron_npub, entry_id) DO UPDATE SET
-                    name = excluded.name, updated_at = excluded.updated_at""",
-            (row.patron_npub, row.entry_id, row.name, row.updated_at),
+                    name = excluded.name, updated_at = excluded.updated_at,
+                    lud16 = excluded.lud16""",
+            (row.patron_npub, row.entry_id, row.name, row.updated_at, row.lud16),
         )
         return row
 
@@ -878,7 +890,7 @@ class SqliteStore:
         )
         total = int(count_rows[0]["n"]) if count_rows else 0
         rows = self._execute(
-            f"""SELECT patron_npub, entry_id, name, updated_at FROM {NWC_ENTRIES}
+            f"""SELECT patron_npub, entry_id, name, updated_at, lud16 FROM {NWC_ENTRIES}
                 WHERE patron_npub = ? ORDER BY name COLLATE NOCASE, entry_id LIMIT ? OFFSET ?""",
             (patron_npub, limit, offset),
         )
@@ -1010,6 +1022,9 @@ class NeonStore:
         await self._execute(
             f"ALTER TABLE {self._t(PAIRINGS)} ADD COLUMN IF NOT EXISTS "
             f"approval_wait_seconds INTEGER NOT NULL DEFAULT {DEFAULT_APPROVAL_WAIT_SECONDS}"
+        )
+        await self._execute(
+            f"ALTER TABLE {self._t(NWC_ENTRIES)} ADD COLUMN IF NOT EXISTS lud16 TEXT"
         )
         self._schema_done = True
 
@@ -1232,7 +1247,7 @@ class NeonStore:
     async def get_nwc_entry(self, patron_npub: str, entry_id: str) -> NwcEntry | None:
         await self.ensure_schema()
         rows = await self._execute(
-            f"""SELECT patron_npub, entry_id, name, updated_at FROM {self._t(NWC_ENTRIES)}
+            f"""SELECT patron_npub, entry_id, name, updated_at, lud16 FROM {self._t(NWC_ENTRIES)}
                 WHERE patron_npub = $1 AND entry_id = $2""",
             [patron_npub, entry_id],
         )
@@ -1241,11 +1256,12 @@ class NeonStore:
     async def upsert_nwc_entry(self, row: NwcEntry) -> NwcEntry:
         await self.ensure_schema()
         await self._execute(
-            f"""INSERT INTO {self._t(NWC_ENTRIES)} (patron_npub, entry_id, name, updated_at)
-                VALUES ($1, $2, $3, $4)
+            f"""INSERT INTO {self._t(NWC_ENTRIES)} (patron_npub, entry_id, name, updated_at, lud16)
+                VALUES ($1, $2, $3, $4, $5)
                 ON CONFLICT (patron_npub, entry_id) DO UPDATE SET
-                    name = excluded.name, updated_at = excluded.updated_at""",
-            [row.patron_npub, row.entry_id, row.name, row.updated_at],
+                    name = excluded.name, updated_at = excluded.updated_at,
+                    lud16 = excluded.lud16""",
+            [row.patron_npub, row.entry_id, row.name, row.updated_at, row.lud16],
         )
         return row
 
@@ -1276,7 +1292,7 @@ class NeonStore:
         )
         total = int(count_rows[0]["n"]) if count_rows else 0
         rows = await self._execute(
-            f"""SELECT patron_npub, entry_id, name, updated_at FROM {table}
+            f"""SELECT patron_npub, entry_id, name, updated_at, lud16 FROM {table}
                 WHERE patron_npub = $1 ORDER BY name, entry_id LIMIT $2 OFFSET $3""",
             [patron_npub, limit, offset],
         )
